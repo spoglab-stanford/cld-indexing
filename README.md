@@ -1,0 +1,95 @@
+# Tracking Spoken Language Development with Self-Supervised Speech Embeddings
+
+## Setup
+
+1. **Install micromamba**  
+   Follow the official instructions: [Micromamba Installation](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html)
+
+2. **Create the conda environment**  
+   ```bash
+   micromamba create -n cld --file environment.yml
+   ```
+
+3. **Run the pipeline**  
+   ```bash
+   bash scripts/run_pipeline.sh
+   ```
+   Optional: pass `test` to run on a micro subset (sample sizes divided by 100) for sanity check:
+   ```bash
+   bash scripts/run_pipeline.sh test
+   ```
+
+## Data layout
+
+**Create the input folders yourself:** `data/metadata/` and `data/recordings/` are not created by the repo. See **`data/README.md`** for the exact structure expected in each.
+
+### Metadata
+
+Place **`metadata.csv`** inside **`data/metadata/`**. The file should have at least these columns:
+
+- **`child_id`** — Child identifier
+- **`timepoint`** — Timepoint label (e.g. TP1, TP2)
+- **`hearing_age`** — Hearing age
+- Any **language development metrics** you use downstream (e.g. MCDI, EVT, PPVT, GFTA, etc.)
+
+### Recordings
+
+Place all **recordings (WAV files)** under **`data/recordings/`**. The pipeline expects this structure:
+
+```
+data/recordings/
+  <child_id>/
+    <timepoint>/
+      <name>.wav      # Audio file
+      <name>.its      # LENA diarized ITS file (same basename as the WAV)
+```
+
+For each recording, the WAV and its LENA diarized ITS file must share the **same name before the extension** (e.g. `record1.wav` and `record1.its`) so the current code can match them.
+
+## What the pipeline does
+
+The full pipeline has five stages. **`scripts/run_pipeline.sh`** currently runs only the last two (CI generation and analysis); it **assumes** that `data/created/embeddings_f0` already exists. To produce that from raw recordings, uncomment and run the data-extraction steps in `run_pipeline.sh` (chop_longform → embed_clips → extract_f0), then run the script as usual.
+
+If you already have the extracted inputs (especially `data/created/embeddings_f0`), you can also run `bash scripts/ci.sh`, which is a lighter-weight script that performs only the contamination sweep / confidence-interval generation (and associated aggregation/plots) without re-running the audio chopping/embedding/F0 extraction steps.
+
+### Pipeline stages (in order)
+
+| Step | Script | Reads from | Writes to |
+|------|--------|------------|-----------|
+| 1 | **`src/data_extraction/chop_longform.py`** | `data/recordings/` (WAV + ITS per child/timepoint) | `data/created/diarized_clips` — diarized segments per speaker (CHN, FAN, MAN, CXN) |
+| 2 | **`src/data_extraction/embed_clips.py`** | `data/created/diarized_clips` | `data/created/diarized_embeddings` — embeddings for diarized clips (layers 7–9) |
+| 3 | **`src/data_extraction/extract_f0.py`** | `data/created/diarized_embeddings`, `data/created/diarized_clips` | `data/created/embeddings_f0` — f0 and embeddings per clip |
+| 4 | **`src/generate_ci.py`** | `data/created/embeddings_f0` | `data/created/dist_CI` — bootstrap CIs and contamination sweep (0–100% FAN/CXN/MAN) for euclidean and cosine metrics |
+| 5 | **`src/analyze_ci.py`** | `data/created/dist_CI` | Aggregates bootstrap stats and produces sweep plots (euclidean, then cosine) |
+
+### What each script does
+
+- **`chop_longform.py`** — Splits long-form audio by speaker using LENA ITS diarization; writes segment WAVs for CHN, FAN, MAN, CXN. In the script, sample sizes per timepoint are: CHN 1000, FAN 900, MAN 700, CXN 700 (full); all divided by 100 for `test`.
+- **`embed_clips.py`** — Embeds diarized clips and aggregates at layers 7–9. Uses the same per-speaker sample counts as chop_longform.
+- **`extract_f0.py`** — Extracts mean f0 per diarized clip and pairs with embeddings. Sample sizes in the script: CHN 800, FAN 700, MAN 500, CXN 500 (full); divided by 100 for `test`. Output is written to `data/created/embeddings_f0` with suffixes like `_800_seed42` (CHN), `_700_seed42` (FAN/MAN/CXN).
+- **`generate_ci.py`** — Bootstraps confidence intervals for CHN–FAN distance and runs contamination ablations: at each contamination level (0%, 10%, …, 100% for full; 0%, 10% for test), replaces that fraction of CHN clips with FAN/MAN/CXN and recomputes CIs. Run twice per level — once for `--metric euclidean`, once for `--metric cosine`. Writes to `data/created/dist_CI` under experiment subdirs (e.g. `euclidean_k200_n1000_fan200_seed42`).
+- **`analyze_ci.py`** — Reads all experiment directories under `data/created/dist_CI`, aggregates bootstrap statistics, and generates sweep/model-fit plots.
+
+### Parameters in `run_pipeline.sh`
+
+- **Sample sizes (full / test):** Diarized: CHN 1000/10, FAN 900/9, MAN 700/7, CXN 700/7. F0: CHN 800/8, FAN 700/7, MAN 500/5, CXN 500/5. FAN centroid subsample per timepoint: 200/2.
+- **Contamination sweep:** Full uses `0 10 20 30 40 50 60 70 80 90 100`; test uses `0 10`.
+- **`generate_ci.py`:** Full: `k=200`, `n_bootstrap=1000`; test: `k=5`, `n_bootstrap=25`. Suffixes passed to match embeddings_f0 files: `--chn-suffix _800_seed42`, `--fan-suffix _700_seed42`, `--man-suffix _700_seed42`, `--cxn-suffix _700_seed42` (use the f0 sample counts from the script).
+
+### Output structure
+
+- **`data/created/diarized_clips`** — Per-speaker, per-child, per-timepoint WAV segments from LENA diarization.
+- **`data/created/diarized_embeddings`** — Embeddings (layers 7–9) for those segments.
+- **`data/created/embeddings_f0`** — F0 + embeddings per clip; the pipeline and `generate_ci.py` expect files named with the suffixes above (e.g. CHN `*_800_seed42*`).
+- **`data/created/dist_CI`** — One subdir per experiment (metric, k, n_bootstrap, fan centroid size, seed). Each contains bootstrap CI outputs and contamination-level results. **`analyze_ci.py`** takes this directory and writes aggregated stats and plots (euclidean and cosine).
+
+### Prerequisites and data
+
+The script assumes the **micromamba environment `cld`** is available (e.g. via `micromamba run -n cld`). The pipeline expects **already diarized** recordings: each WAV must be accompanied by a LENA-generated ITS file (same basename). The code does not perform diarization; it uses the existing ITS files to segment audio by speaker (CHN, FAN, MAN, CXN). 
+
+For the purposes of privacy and HIPAA compliance, we cannot share any of our data. You must supply your own `data/metadata/` and `data/recordings/` as described in **`data/README.md`**.
+
+
+### Sensitivity Analysis
+
+Our sensitivity analyses are reported in [`sensitivity.md`](./sensitivity.md).
