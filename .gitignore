@@ -1,4 +1,5 @@
-process_data.py
+# process_data.py
+ignore/
 data/metadata/*
 data/recordings/*
 data/created/*
