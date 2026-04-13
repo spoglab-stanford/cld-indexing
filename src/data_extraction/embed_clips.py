@@ -4,7 +4,6 @@ import torch
 import torchaudio
 import numpy as np
 from transformers import AutoFeatureExtractor, HubertModel
-from huggingface_hub import hf_hub_download
 from tqdm import tqdm
 
 TARGET_SAMPLE_RATE = 16000
@@ -15,13 +14,6 @@ LAYER_INDICES = [6, 7, 8]
 def load_hubert():
     feature_extractor = AutoFeatureExtractor.from_pretrained("facebook/hubert-base-ls960")
     model = HubertModel.from_pretrained("facebook/hubert-base-ls960")
-    ckpt_path = hf_hub_download(
-        repo_id="coml/VTC-2.0",
-        filename="best.ckpt",
-        subfolder="model",
-    )
-    sd = torch.load(ckpt_path, map_location="cpu")["state_dict"]
-    model.load_state_dict(sd, strict=False)
     model.to(DEVICE).eval()
     print(f"Loaded HuBERT on {DEVICE}")
     return feature_extractor, model
