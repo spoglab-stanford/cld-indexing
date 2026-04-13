@@ -83,11 +83,23 @@ def null_entry(child_id, timepoint, wav_filename):
     }
 
 
+def load_metadata_child_timepoint_pairs(metadata_csv_path):
+    """Return set of (child_id, timepoint) from metadata CSV."""
+    df = pd.read_csv(metadata_csv_path)
+    if 'child_id' not in df.columns or 'timepoint' not in df.columns:
+        raise ValueError(
+            f"{metadata_csv_path} must contain child_id and timepoint columns"
+        )
+    return set(zip(df['child_id'].astype(str), df['timepoint'].astype(str)))
+
+
 def process_source(input_root, output_root, spkr_tag, filter_child, filter_tp,
-                   samples_per_timepoint, rng):
+                   samples_per_timepoint, rng, allowed_child_timepoints):
     """Find segments from ITS/WAV under child_id/timepoint, export WAVs, return segment list.
 
-    This function always reprocesses all available timepoints and overwrites any existing
+    Only (child_id, timepoint) pairs present in allowed_child_timepoints are processed.
+
+    This function always reprocesses matching timepoints and overwrites any existing
     segment WAVs and metadata in the output directory.
     """
     all_segments = []
@@ -112,6 +124,8 @@ def process_source(input_root, output_root, spkr_tag, filter_child, filter_tp,
             tps = [filter_tp]
 
         for tp in tps:
+            if (child_id, tp) not in allowed_child_timepoints:
+                continue
             tp_path = os.path.join(child_path, tp)
             wav_files = sorted([f for f in os.listdir(tp_path) if f.endswith('.wav')])
             tp_segments = []
@@ -149,6 +163,9 @@ def main():
                         help='Root with child_id/timepoint directories containing ITS and WAV (default: data/recordings).')
     parser.add_argument('--output-dir', '-o', type=str, default=None,
                         help='Directory to write segments (default: data/created/diarized_clips).')
+    parser.add_argument('--metadata', type=str, default=None,
+                        help='CSV with child_id,timepoint rows; only those pairs are chopped '
+                        '(default: data/metadata/metadata.csv).')
     args = parser.parse_args()
 
     if args.list_spkr:
@@ -164,6 +181,10 @@ def main():
     if args.output_dir is None:
         # Write diarized clips under data/created/diarized_clips by default
         args.output_dir = os.path.join(created_root, "diarized_clips")
+    if args.metadata is None:
+        args.metadata = os.path.join(data_root, "metadata", "metadata.csv")
+    if not os.path.isfile(args.metadata):
+        raise FileNotFoundError(f"Metadata CSV not found: {args.metadata}")
 
     spkr_tag = args.spkr
     rng = np.random.default_rng(args.sample_seed)
@@ -172,12 +193,14 @@ def main():
     # Single output dir: output_dir/spkr_tag (recordings are child_id/timepoint with ITS and WAV)
     output_root = os.path.join(args.output_dir, spkr_tag)
     os.makedirs(output_root, exist_ok=True)
+    allowed_pairs = load_metadata_child_timepoint_pairs(args.metadata)
     segs = process_source(
         data_dir, output_root, spkr_tag,
-        args.child_id, args.timepoint, args.samples_per_timepoint, rng
+        args.child_id, args.timepoint, args.samples_per_timepoint, rng,
+        allowed_pairs,
     )
     if segs:
-        pd.DataFrame(segs).to_csv(os.path.join(output_root, "all_segments_metadata.csv"), index=False)
+        pd.DataFrame(segs).to_csv(os.path.join(output_root, "segments_metadata.csv"), index=False)
     print(f"Extracted {len(segs)} segments (spkr={spkr_tag})")
 
 
