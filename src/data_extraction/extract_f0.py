@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Sample clips from CHN or FAN, load segment embeddings (HuBERT layers 6–8 mean),
-extract f0, and write samples.csv plus embeddings.npy.
+extract f0, and write samples.csv (including vocalization_length from segments_metadata.csv)
+plus embeddings.npy.
 
 Clips are sampled from embedding metadata. Output folder: embeddings_f0_{source}_{n}_seed{seed}.
 Each run is self-contained and overwrites any existing outputs for the same folder.
@@ -219,6 +220,34 @@ def load_embeddings_from_csv_indices(
             reorder[orig_i] = offset + j
         offset += len(group)
     return emb_stack[reorder]
+
+
+def load_segment_vocalization_lengths(diarized_clips_dir: Path) -> pd.DataFrame:
+    """
+    Load segment duration in seconds from diarized_clips_dir/segments_metadata.csv
+    (same schema as segments_metadata: duration column per wav segment).
+
+    Returns DataFrame: child_id, timepoint, clip_basename, vocalization_length.
+    Empty DataFrame if the file is missing or required columns are absent.
+    """
+    path = Path(diarized_clips_dir).resolve() / "segments_metadata.csv"
+    if not path.is_file():
+        return pd.DataFrame(columns=["child_id", "timepoint", "clip_basename", "vocalization_length"])
+    df = pd.read_csv(path)
+    if "duration" not in df.columns:
+        return pd.DataFrame(columns=["child_id", "timepoint", "clip_basename", "vocalization_length"])
+    if "wav_filename" in df.columns:
+        df = df.copy()
+        df["clip_basename"] = df["wav_filename"].apply(
+            lambda x: Path(x).name.replace(".wav", "") if isinstance(x, str) else x
+        )
+    elif "clip_basename" not in df.columns:
+        return pd.DataFrame(columns=["child_id", "timepoint", "clip_basename", "vocalization_length"])
+    need = ["child_id", "timepoint", "clip_basename", "duration"]
+    if not all(c in df.columns for c in need):
+        return pd.DataFrame(columns=["child_id", "timepoint", "clip_basename", "vocalization_length"])
+    out = df[need].rename(columns={"duration": "vocalization_length"})
+    return out.drop_duplicates(subset=["child_id", "timepoint", "clip_basename"], keep="first")
 
 
 def load_hearing_age_from_processed(processed_path: Path) -> pd.DataFrame:
@@ -625,6 +654,17 @@ def main():
         meta_df = pd.concat([meta_df, append_meta], ignore_index=True)
         emb_stack = np.concatenate([emb_stack, append_emb], axis=0)
         print(f"Resample round {round_idx + 1}: added {len(append_meta)} clips with valid f0.")
+
+    seg_dur = load_segment_vocalization_lengths(diarized_clips_dir)
+    if not seg_dur.empty:
+        meta_df = meta_df.merge(
+            seg_dur,
+            on=["child_id", "timepoint", "clip_basename"],
+            how="left",
+        )
+    else:
+        meta_df["vocalization_length"] = np.nan
+
     if args.source != "CHN" and "hearing_age" in meta_df.columns:
         meta_df = meta_df.drop(columns=["hearing_age"])
 
