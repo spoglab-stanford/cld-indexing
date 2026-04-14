@@ -68,10 +68,6 @@ fi
 # micromamba run -n cld python src/data_extraction/extract_f0.py --source MAN --samples-per-timepoint ${f0_man_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
 # micromamba run -n cld python src/data_extraction/extract_f0.py --source CXN --samples-per-timepoint ${f0_cxn_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
 
-# Deliberate stop: do not run extract_f0 or later steps.
-echo "run_pipeline.sh: stopping after embed_clips (pipeline breakpoint)." >&2
-exit 1
-
 # get CIs (test: 0–10 only; full: 0–100). Writes to data/created/dist_CI.
 if [ "$variant" == "test" ]; then
   pct_list="0 10"

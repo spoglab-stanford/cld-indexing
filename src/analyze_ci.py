@@ -52,6 +52,7 @@ TABLE_SECTIONS = [
         ("beta_distance_z", "Distance (β)"),
         ("beta_hearing_age_z", "Hearing age (β)"),
         ("beta_mean_f0_z", "Mean F0 (β)"),
+        ("beta_mean_vocalization_length_z", "Mean vocalization length (β)"),
     ]),
     ("Model comparison:", [
         ("delta_aic", "ΔAIC"),
@@ -62,6 +63,7 @@ TABLE_SECTIONS = [
     ("Incremental variance explained:", [
         ("pct_var_explained_hearing_age_z", "Hearing age (%)"),
         ("pct_var_explained_mean_f0_z", "Mean F0 (%)"),
+        ("pct_var_explained_mean_vocalization_length_z", "Mean vocalization length (%)"),
         ("pct_var_explained_distance_z", "Distance (%)"),
     ]),
 ]
@@ -71,11 +73,13 @@ METRIC_STATS = [
     ("beta_distance_z", "Beta (distance)"),
     ("beta_hearing_age_z", "Hearing age (β)"),
     ("beta_mean_f0_z", "Mean F0 (β)"),
+    ("beta_mean_vocalization_length_z", "Mean vocalization length (β)"),
     ("delta_aic", "Delta AIC"),
     ("LR", "LLR"),
     ("p_lr", "LR test p"),
     ("pct_var_explained_hearing_age_z", "Hearing age % variance explained"),
     ("pct_var_explained_mean_f0_z", "Mean F0 % variance explained"),
+    ("pct_var_explained_mean_vocalization_length_z", "Mean vocalization length % variance explained"),
     ("pct_var_explained_distance_z", "Distance % variance explained"),
 ]
 

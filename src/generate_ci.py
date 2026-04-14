@@ -2,11 +2,11 @@
 """
 Compute distances from CHN speech embeddings to FAN centroid.
 
-Exp 1: Aggregate to timepoint level (mean distance, mean mean_f0 per child_id+timepoint).
+Exp 1: Aggregate to timepoint level (mean distance, mean mean_f0, mean vocalization length per child_id+timepoint).
   Dependent variable: mcdi_raw_wp (from metadata), z-scored.
-  Predictors: hearing_age, mean_f0, distance (z-scored).
-  Model 1: mcdi_raw_wp_z ~ hearing_age_z + mean_f0_z
-  Model 2: mcdi_raw_wp_z ~ hearing_age_z + mean_f0_z + distance_z
+  Predictors: hearing_age, mean_f0, mean_vocalization_length, distance (z-scored).
+  Model 1: mcdi_raw_wp_z ~ hearing_age_z + mean_f0_z + mean_vocalization_length_z
+  Model 2: mcdi_raw_wp_z ~ hearing_age_z + mean_f0_z + mean_vocalization_length_z + distance_z
 
 LR test and plots.
 """
@@ -89,9 +89,10 @@ def load_processed_metadata(path: Path) -> pd.DataFrame:
 
 def load_chn_data(chn_dir: Path, metric: str, fan_centroid: np.ndarray) -> pd.DataFrame:
     """
-    Load CHN samples.csv and embeddings.npy. Drop rows where mean_f0 or hearing_age
+    Load CHN samples.csv and embeddings.npy. Drop rows where mean_f0, vocalization_length, or hearing_age
     are NA. Compute per-clip distance of each embedding to fan_centroid.
-    Returns clip-level DataFrame with child_id, timepoint, hearing_age, mean_f0, distance.
+    Returns clip-level DataFrame with child_id, timepoint, hearing_age, mean_f0,
+    vocalization_length, distance.
     """
     samples_path = chn_dir / "samples.csv"
     embeddings_path = chn_dir / "embeddings.npy"
@@ -99,8 +100,8 @@ def load_chn_data(chn_dir: Path, metric: str, fan_centroid: np.ndarray) -> pd.Da
         raise FileNotFoundError(f"CHN data not found: {chn_dir}")
 
     df = pd.read_csv(samples_path)
-    # Drop NA in f0 and hearing_age (no std_f0)
-    df = df.dropna(subset=["mean_f0", "hearing_age"])
+    # Drop NA in f0, vocalization length, and hearing_age (no std_f0)
+    df = df.dropna(subset=["mean_f0", "vocalization_length", "hearing_age"])
     # Exclude children with hearing_age = 0
     df = df[df["hearing_age"] != 0]
     if df.empty:
@@ -139,7 +140,8 @@ def apply_contamination(
 
     If contam_pools is None or contam_pct <= 0, returns a copy unchanged.
     Otherwise: uniformly choose class (FAN, CXN, MAN), then uniformly sample a row from that
-    class's pool; replace the CHN clip's distance and mean_f0 with the pool row's values.
+    class's pool; replace the CHN clip's distance, mean_f0, and vocalization_length with the
+    pool row's values.
     child_id, timepoint, hearing_age are preserved so aggregation still attributes to the same
     child/timepoint.
     """
@@ -167,6 +169,7 @@ def apply_contamination(
     # work on numpy arrays for fast assignment
     dist_arr = out["distance"].to_numpy(copy=True)
     f0_arr = out["mean_f0"].to_numpy(copy=True)
+    vocal_len_arr = out["vocalization_length"].to_numpy(copy=True)
 
     for cls in classes:
         mask = chosen_classes == cls
@@ -179,13 +182,16 @@ def apply_contamination(
 
         donor_dist = pool["distance"].to_numpy()[donor_idx]
         donor_f0 = pool["mean_f0"].to_numpy()[donor_idx]
+        donor_vocal_len = pool["vocalization_length"].to_numpy()[donor_idx]
 
         target_pos = replace_pos[mask]
         dist_arr[target_pos] = donor_dist
         f0_arr[target_pos] = donor_f0
+        vocal_len_arr[target_pos] = donor_vocal_len
 
     out["distance"] = dist_arr
     out["mean_f0"] = f0_arr
+    out["vocalization_length"] = vocal_len_arr
     return out
 
 
@@ -194,9 +200,11 @@ def aggregate_to_timepoint(df: pd.DataFrame) -> pd.DataFrame:
     Aggregate clip-level data to one row per (child_id, timepoint).
     - distance: mean distance across clips in that timepoint
     - mean_f0: mean of mean_f0 across clips in that timepoint
+    - mean_vocalization_length: mean vocalization_length across clips in that timepoint
     """
     agg = df.groupby(["child_id", "timepoint"], as_index=False).agg(
         mean_f0=("mean_f0", "mean"),
+        mean_vocalization_length=("vocalization_length", "mean"),
         distance=("distance", "mean"),
     )
     return agg
@@ -231,8 +239,8 @@ def load_fan_centroid_and_pool_from_900(
     """
     Load FAN centroid from first FAN_CENTROID_PER_TIMEPOINT rows per timepoint in FAN_900.
     Return (centroid, fan_contamination_pool_df) where fan_contamination_pool_df has columns
-    mean_f0, distance (distance to centroid). Remaining FAN rows (after first 200 per timepoint)
-    form the FAN contamination pool.
+    mean_f0, vocalization_length, distance (distance to centroid). Remaining FAN rows (after first
+    200 per timepoint) form the FAN contamination pool.
     """
     samples_path = fan_900_dir / "samples.csv"
     embeddings_path = fan_900_dir / "embeddings.npy"
@@ -240,9 +248,9 @@ def load_fan_centroid_and_pool_from_900(
         raise FileNotFoundError(f"FAN_900 data not found: {fan_900_dir}")
 
     df = pd.read_csv(samples_path)
-    df = df.dropna(subset=["mean_f0"])
+    df = df.dropna(subset=["mean_f0", "vocalization_length"])
     if df.empty:
-        raise ValueError(f"No valid FAN_900 rows with mean_f0 in {fan_900_dir}")
+        raise ValueError(f"No valid FAN_900 rows with mean_f0/vocalization_length in {fan_900_dir}")
 
     # First N per timepoint for centroid
     centroid_rows = df.groupby("timepoint", sort=False).head(fan_centroid_per_timepoint)
@@ -272,9 +280,9 @@ def load_fan_centroid_and_pool_from_900(
             dists = 1 - np.dot(pool_embs, centroid) / (norms * cn)
     else:
         dists = np.linalg.norm(pool_embs - centroid, axis=1)
-    pool_df = pool_df[["mean_f0"]].copy()
+    pool_df = pool_df[["mean_f0", "vocalization_length"]].copy()
     pool_df["distance"] = dists
-    pool_df = pool_df.dropna(subset=["mean_f0", "distance"])
+    pool_df = pool_df.dropna(subset=["mean_f0", "vocalization_length", "distance"])
     if len(pool_df) > contamination_pool_cap:
         pool_df = pool_df.head(contamination_pool_cap).copy()
     return centroid, pool_df
@@ -288,7 +296,7 @@ def load_contamination_pool(
 ) -> pd.DataFrame:
     """
     Load a contamination pool (CXN or MAN): samples.csv + embeddings.npy, compute distance
-    to fan_centroid for each row. Return DataFrame with columns mean_f0, distance.
+    to fan_centroid for each row. Return DataFrame with columns mean_f0, vocalization_length, distance.
     """
     samples_path = pool_dir / "samples.csv"
     embeddings_path = pool_dir / "embeddings.npy"
@@ -296,9 +304,9 @@ def load_contamination_pool(
         raise FileNotFoundError(f"Contamination pool data not found: {pool_dir}")
 
     df = pd.read_csv(samples_path)
-    df = df.dropna(subset=["mean_f0"])
+    df = df.dropna(subset=["mean_f0", "vocalization_length"])
     if df.empty:
-        return pd.DataFrame(columns=["mean_f0", "distance"])
+        return pd.DataFrame(columns=["mean_f0", "vocalization_length", "distance"])
 
     embeddings = np.load(embeddings_path, allow_pickle=False)
     idx = df["embedding_row_idx"].values.astype(int)
@@ -315,9 +323,9 @@ def load_contamination_pool(
             dists = 1 - np.dot(embs, fan_centroid) / (norms * cn)
     else:
         dists = np.linalg.norm(embs - fan_centroid, axis=1)
-    out = df[["mean_f0"]].copy()
+    out = df[["mean_f0", "vocalization_length"]].copy()
     out["distance"] = dists
-    out = out.dropna(subset=["mean_f0", "distance"])
+    out = out.dropna(subset=["mean_f0", "vocalization_length", "distance"])
     if len(out) > contamination_pool_cap:
         out = out.head(contamination_pool_cap).copy()
     return out
@@ -346,7 +354,7 @@ def _pct_variance_explained_model2(df: pd.DataFrame, cld: str, dv_name: str, r2)
     """Incremental marginal R² (drop-one): % variance explained by each predictor in Model 2 (100×ΔR² when dropping that predictor)."""
     dv_z_col = dv_name + "_z"
     use_mixed = cld == "mcdi_raw_wp"
-    formula_parts = ["hearing_age_z", "mean_f0_z", "distance_z"]
+    formula_parts = ["hearing_age_z", "mean_f0_z", "mean_vocalization_length_z", "distance_z"]
     r2_full = _marginal_r2(r2)
     out = {}
     for name in formula_parts:
@@ -369,8 +377,8 @@ def _pct_variance_explained_model2(df: pd.DataFrame, cld: str, dv_name: str, r2)
 
 
 def _pct_variance_explained_model2_hearing_age(df: pd.DataFrame, r2) -> dict[str, float]:
-    """Drop-one marginal R² for hearing_age_z Model 2 (hearing_age_z ~ mean_f0_z + distance_z)."""
-    formula_parts = ["mean_f0_z", "distance_z"]
+    """Drop-one marginal R² for hearing_age_z Model 2 (hearing_age_z ~ mean_f0_z + mean_vocalization_length_z + distance_z)."""
+    formula_parts = ["mean_f0_z", "mean_vocalization_length_z", "distance_z"]
     r2_full = _marginal_r2(r2)
     out = {}
     for name in formula_parts:
@@ -392,17 +400,18 @@ def _pct_variance_explained_model2_hearing_age(df: pd.DataFrame, r2) -> dict[str
 
 def _fit_models_hearing_age_and_extract_stats(df: pd.DataFrame) -> dict | None:
     """
-    Fit mixed effects (z-scored DV): Model 1 hearing_age_z ~ mean_f0_z,
-    Model 2 hearing_age_z ~ mean_f0_z + distance_z.
+    Fit mixed effects (z-scored DV): Model 1 hearing_age_z ~ mean_f0_z + mean_vocalization_length_z,
+    Model 2 hearing_age_z ~ mean_f0_z + mean_vocalization_length_z + distance_z.
     Returns same stat dict shape as _fit_models_and_extract_stats; hearing_age_z predictor stats are NaN.
     """
     df = df.copy()
     df["hearing_age_z"] = zscore(df["hearing_age"])
     df["mean_f0_z"] = zscore(df["mean_f0"])
+    df["mean_vocalization_length_z"] = zscore(df["mean_vocalization_length"])
     df["distance_z"] = zscore(df["distance"])
 
-    formula1 = "hearing_age_z ~ mean_f0_z"
-    formula2 = "hearing_age_z ~ mean_f0_z + distance_z"
+    formula1 = "hearing_age_z ~ mean_f0_z + mean_vocalization_length_z"
+    formula2 = "hearing_age_z ~ mean_f0_z + mean_vocalization_length_z + distance_z"
     try:
         m1 = smf.mixedlm(formula1, df, groups=df["child_id"])
         r1 = m1.fit(reml=False, method="powell")
@@ -425,6 +434,7 @@ def _fit_models_hearing_age_and_extract_stats(df: pd.DataFrame) -> dict | None:
         "beta_distance_z": r2.params.get("distance_z", np.nan),
         "beta_hearing_age_z": np.nan,
         "beta_mean_f0_z": r2.params.get("mean_f0_z", np.nan),
+        "beta_mean_vocalization_length_z": r2.params.get("mean_vocalization_length_z", np.nan),
         "delta_aic": delta_aic,
         "delta_bic": delta_bic,
         "AIC_model1": r1.aic,
@@ -437,8 +447,10 @@ def _fit_models_hearing_age_and_extract_stats(df: pd.DataFrame) -> dict | None:
         "p_distance_z": r2.pvalues.get("distance_z", np.nan),
         "p_hearing_age_z": np.nan,
         "p_mean_f0_z": r2.pvalues.get("mean_f0_z", np.nan),
+        "p_mean_vocalization_length_z": r2.pvalues.get("mean_vocalization_length_z", np.nan),
         "pct_var_explained_hearing_age_z": np.nan,
         "pct_var_explained_mean_f0_z": var_explained.get("mean_f0_z", np.nan),
+        "pct_var_explained_mean_vocalization_length_z": var_explained.get("mean_vocalization_length_z", np.nan),
         "pct_var_explained_distance_z": var_explained.get("distance_z", np.nan),
     }
     return out
@@ -476,11 +488,12 @@ def _fit_models_and_extract_stats(
     df[dv_z_col] = zscore(df[dv_name])
     df["hearing_age_z"] = zscore(df["hearing_age"])
     df["mean_f0_z"] = zscore(df["mean_f0"])
+    df["mean_vocalization_length_z"] = zscore(df["mean_vocalization_length"])
     df["distance_z"] = zscore(df["distance"])
 
     # hearing_age_z included for all CLD metrics
-    formula1 = f"{dv_z_col} ~ hearing_age_z + mean_f0_z"
-    formula2 = f"{dv_z_col} ~ hearing_age_z + mean_f0_z + distance_z"
+    formula1 = f"{dv_z_col} ~ hearing_age_z + mean_f0_z + mean_vocalization_length_z"
+    formula2 = f"{dv_z_col} ~ hearing_age_z + mean_f0_z + mean_vocalization_length_z + distance_z"
 
     use_mixed = cld == "mcdi_raw_wp"
     try:
@@ -508,6 +521,7 @@ def _fit_models_and_extract_stats(
         "beta_distance_z": r2.params.get("distance_z", np.nan),
         "beta_hearing_age_z": r2.params.get("hearing_age_z", np.nan),
         "beta_mean_f0_z": r2.params.get("mean_f0_z", np.nan),
+        "beta_mean_vocalization_length_z": r2.params.get("mean_vocalization_length_z", np.nan),
         "delta_aic": delta_aic,
         "delta_bic": delta_bic,
         "AIC_model1": r1.aic,
@@ -521,11 +535,13 @@ def _fit_models_and_extract_stats(
     out["p_distance_z"] = r2.pvalues.get("distance_z", np.nan)
     out["p_hearing_age_z"] = r2.pvalues.get("hearing_age_z", np.nan)
     out["p_mean_f0_z"] = r2.pvalues.get("mean_f0_z", np.nan)
+    out["p_mean_vocalization_length_z"] = r2.pvalues.get("mean_vocalization_length_z", np.nan)
 
     # Incremental marginal R² (drop-one): % variance explained by each predictor in Model 2 (bootstrap CI)
     var_explained = _pct_variance_explained_model2(df, cld, dv_name, r2)
     out["pct_var_explained_hearing_age_z"] = var_explained.get("hearing_age_z", np.nan)
     out["pct_var_explained_mean_f0_z"] = var_explained.get("mean_f0_z", np.nan)
+    out["pct_var_explained_mean_vocalization_length_z"] = var_explained.get("mean_vocalization_length_z", np.nan)
     out["pct_var_explained_distance_z"] = var_explained.get("distance_z", np.nan)
     return out
 
@@ -541,7 +557,7 @@ def _run_bootstrap_experiment(
     """
     Bootstrap k clips per timepoint n_bootstrap times; report 95% CI and % non-sig.
     If contam_pools is not None and args.contam_pct > 0, replace contam_pct% of sampled
-    CHN clips with FAN/MAN/CXN pool samples (distance and mean_f0) each iteration.
+    CHN clips with FAN/MAN/CXN pool samples (distance, mean_f0, and vocalization_length) each iteration.
     """
     dv_name = cld
     k = args.k
@@ -554,6 +570,7 @@ def _run_bootstrap_experiment(
         "beta_distance_z",
         "beta_hearing_age_z",
         "beta_mean_f0_z",
+        "beta_mean_vocalization_length_z",
         "delta_aic",
         "delta_bic",
         "AIC_model1",
@@ -566,12 +583,14 @@ def _run_bootstrap_experiment(
         "p_distance_z",
         "p_hearing_age_z",
         "p_mean_f0_z",
+        "p_mean_vocalization_length_z",
         "pct_var_explained_hearing_age_z",
         "pct_var_explained_mean_f0_z",
+        "pct_var_explained_mean_vocalization_length_z",
         "pct_var_explained_distance_z",
     ]
     collected = {key: [] for key in stat_keys}
-    # Average distance (and mean_f0) per (child_id, timepoint) per bootstrap
+    # Average distance (and speech covariates) per (child_id, timepoint) per bootstrap
     collected_avg_distance_per_timepoint: list[pd.DataFrame] = []
 
     is_hearing_age = cld == "hearing_age"
@@ -589,7 +608,7 @@ def _run_bootstrap_experiment(
 
         if is_hearing_age:
             df = df_chn.merge(df_age, on=["child_id", "timepoint"], how="inner")
-            df = df.dropna(subset=["hearing_age", "mean_f0", "distance"])
+            df = df.dropna(subset=["hearing_age", "mean_f0", "mean_vocalization_length", "distance"])
         else:
             df = df_dv.merge(
                 df_age,
@@ -600,7 +619,7 @@ def _run_bootstrap_experiment(
             )
             df = df.drop(columns=["child_id_dv"], errors="ignore")
             df = df.merge(df_chn, on=["child_id", "timepoint"], how="inner")
-            df = df.dropna(subset=[dv_name, "hearing_age", "mean_f0", "distance"])
+            df = df.dropna(subset=[dv_name, "hearing_age", "mean_f0", "mean_vocalization_length", "distance"])
 
         if len(df) < 4:
             continue
@@ -840,7 +859,7 @@ def main():
     print("Loading CHN data and computing distances...")
     df_clips = load_chn_data(CHN_DIR, metric=args.metric, fan_centroid=fan_centroid)
     if df_clips.empty:
-        raise SystemExit("No CHN rows after dropping NA in mean_f0, hearing_age.")
+        raise SystemExit("No CHN rows after dropping NA in mean_f0, vocalization_length, hearing_age.")
 
     print(f"  Loaded {len(df_clips)} clip-level rows.")
 
