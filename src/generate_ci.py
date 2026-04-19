@@ -47,6 +47,13 @@ DIST_CI_BASE = CREATED_DIR / "dist_CI"
 PLOT_OUT_DIR = None  # set in main() to DIST_CI_BASE / f"seed{seed}_{metric}"
 
 
+def _l2_normalize_rows(x: np.ndarray, eps: float = 1e-10) -> np.ndarray:
+    """L2-normalize each row to unit length (for cosine geometry)."""
+    norms = np.linalg.norm(x, axis=1, keepdims=True)
+    norms = np.maximum(norms, eps)
+    return x / norms
+
+
 def _format_pct_for_path(pct: float) -> str:
     """Format a percentage for use in path names (e.g., 0 -> '0', 20.0 -> '20', 12.5 -> '12.5')."""
     try:
@@ -114,13 +121,12 @@ def load_chn_data(chn_dir: Path, metric: str, fan_centroid: np.ndarray) -> pd.Da
     if metric in ("euclidean", "l2"):
         dists = np.linalg.norm(embs - fan_centroid, axis=1)
     elif metric == "cosine":
+        embs_u = _l2_normalize_rows(embs)
         cn = np.linalg.norm(fan_centroid)
         if cn == 0:
             dists = np.full(embs.shape[0], np.nan)
         else:
-            norms = np.linalg.norm(embs, axis=1)
-            norms[norms == 0] = 1e-10
-            dists = 1 - np.dot(embs, fan_centroid) / (norms * cn)
+            dists = 1 - np.dot(embs_u, fan_centroid) / cn
     else:
         dists = np.linalg.norm(embs - fan_centroid, axis=1)
 
@@ -210,8 +216,11 @@ def aggregate_to_timepoint(df: pd.DataFrame) -> pd.DataFrame:
     return agg
 
 
-def load_fan_centroid(fan_dir: Path, max_rows: int | None = None) -> np.ndarray:
-    """Load FAN embeddings and return a single global centroid (mean over all rows, or first max_rows if set)."""
+def load_fan_centroid(fan_dir: Path, max_rows: int | None = None, metric: str = "euclidean") -> np.ndarray:
+    """Load FAN embeddings and return a single global centroid (mean over all rows, or first max_rows if set).
+
+    For cosine metric, each FAN row is L2-normalized before averaging so the centroid is built from unit vectors.
+    """
     embeddings_path = fan_dir / "embeddings.npy"
     if not embeddings_path.exists():
         raise FileNotFoundError(f"FAN embeddings not found: {fan_dir}")
@@ -219,6 +228,8 @@ def load_fan_centroid(fan_dir: Path, max_rows: int | None = None) -> np.ndarray:
     embeddings = np.load(embeddings_path, allow_pickle=False)
     if max_rows is not None:
         embeddings = embeddings[:max_rows]
+    if metric == "cosine":
+        embeddings = _l2_normalize_rows(embeddings)
     centroid = np.mean(embeddings, axis=0)
     return centroid
 
@@ -258,6 +269,8 @@ def load_fan_centroid_and_pool_from_900(
 
     embeddings = np.load(embeddings_path, allow_pickle=False)
     centroid_embs = embeddings[centroid_idx]
+    if metric == "cosine":
+        centroid_embs = _l2_normalize_rows(centroid_embs)
     centroid = np.mean(centroid_embs, axis=0)
 
     # Remaining rows = FAN contamination pool; compute distance to centroid for each
@@ -271,13 +284,12 @@ def load_fan_centroid_and_pool_from_900(
     if metric in ("euclidean", "l2"):
         dists = np.linalg.norm(pool_embs - centroid, axis=1)
     elif metric == "cosine":
+        pool_u = _l2_normalize_rows(pool_embs)
         cn = np.linalg.norm(centroid)
         if cn == 0:
             dists = np.full(pool_embs.shape[0], np.nan)
         else:
-            norms = np.linalg.norm(pool_embs, axis=1)
-            norms[norms == 0] = 1e-10
-            dists = 1 - np.dot(pool_embs, centroid) / (norms * cn)
+            dists = 1 - np.dot(pool_u, centroid) / cn
     else:
         dists = np.linalg.norm(pool_embs - centroid, axis=1)
     pool_df = pool_df[["mean_f0", "vocalization_length"]].copy()
@@ -314,13 +326,12 @@ def load_contamination_pool(
     if metric in ("euclidean", "l2"):
         dists = np.linalg.norm(embs - fan_centroid, axis=1)
     elif metric == "cosine":
+        embs_u = _l2_normalize_rows(embs)
         cn = np.linalg.norm(fan_centroid)
         if cn == 0:
             dists = np.full(embs.shape[0], np.nan)
         else:
-            norms = np.linalg.norm(embs, axis=1)
-            norms[norms == 0] = 1e-10
-            dists = 1 - np.dot(embs, fan_centroid) / (norms * cn)
+            dists = 1 - np.dot(embs_u, fan_centroid) / cn
     else:
         dists = np.linalg.norm(embs - fan_centroid, axis=1)
     out = df[["mean_f0", "vocalization_length"]].copy()
@@ -850,7 +861,9 @@ def main():
         contam_pools = {"FAN": fan_pool, "CXN": cxn_pool, "MAN": man_pool}
     else:
         print("Loading FAN centroid...")
-        fan_centroid = load_fan_centroid(FAN_DIR, max_rows=fan_centroid_per_timepoint)
+        fan_centroid = load_fan_centroid(
+            FAN_DIR, max_rows=fan_centroid_per_timepoint, metric=args.metric
+        )
         print(
             f"  FAN centroid shape: {fan_centroid.shape} "
             f"(from first {fan_centroid_per_timepoint} examples in {FAN_DIR.name})"
