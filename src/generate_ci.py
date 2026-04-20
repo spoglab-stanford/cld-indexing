@@ -573,6 +573,10 @@ def _run_bootstrap_experiment(
     dv_name = cld
     k = args.k
     n_bootstrap = args.n_bootstrap
+    n_samples = len(df_clips)
+    if n_samples > 0:
+        k = min(k, n_samples)
+        n_bootstrap = min(n_bootstrap, n_samples)
     contam_pct = getattr(args, "contam_pct", 0.0) or 0.0
     rng = np.random.default_rng(args.bootstrap_seed)
 

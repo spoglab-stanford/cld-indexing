@@ -50,23 +50,23 @@ fi
 # Note that in diarizing clips and embeddings we oversample each corpus by 200 to ensure we have the proper amount for analysis
 # as some of the clips have nan f0 values.
 
-# # get diarized clips (reads from data/recordings, writes to data/created/diarized_clips)
-# micromamba run -n cld python src/data_extraction/chop_longform.py --spkr CHN --samples-per-timepoint ${diarized_chn_samples} --output-dir ${CREATED_DIR}/diarized_clips
-# micromamba run -n cld python src/data_extraction/chop_longform.py --spkr FAN --samples-per-timepoint ${diarized_fan_samples} --output-dir ${CREATED_DIR}/diarized_clips
-# micromamba run -n cld python src/data_extraction/chop_longform.py --spkr MAN --samples-per-timepoint ${diarized_man_samples} --output-dir ${CREATED_DIR}/diarized_clips
-# micromamba run -n cld python src/data_extraction/chop_longform.py --spkr CXN --samples-per-timepoint ${diarized_cxn_samples} --output-dir ${CREATED_DIR}/diarized_clips
+# get diarized clips (reads from data/recordings, writes to data/created/diarized_clips)
+micromamba run -n cld python src/data_extraction/chop_longform.py --spkr CHN --samples-per-timepoint ${diarized_chn_samples} --output-dir ${CREATED_DIR}/diarized_clips
+micromamba run -n cld python src/data_extraction/chop_longform.py --spkr FAN --samples-per-timepoint ${diarized_fan_samples} --output-dir ${CREATED_DIR}/diarized_clips
+micromamba run -n cld python src/data_extraction/chop_longform.py --spkr MAN --samples-per-timepoint ${diarized_man_samples} --output-dir ${CREATED_DIR}/diarized_clips
+micromamba run -n cld python src/data_extraction/chop_longform.py --spkr CXN --samples-per-timepoint ${diarized_cxn_samples} --output-dir ${CREATED_DIR}/diarized_clips
 
-# # embed diarized (reads from data/created/diarized_clips, writes to data/created/diarized_embeddings)
-# micromamba run -n cld python src/data_extraction/embed_clips.py --spkr CHN --samples-per-timepoint ${diarized_chn_samples} --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/diarized_embeddings
-# micromamba run -n cld python src/data_extraction/embed_clips.py --spkr FAN --samples-per-timepoint ${diarized_fan_samples} --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/diarized_embeddings
-# micromamba run -n cld python src/data_extraction/embed_clips.py --spkr MAN --samples-per-timepoint ${diarized_man_samples} --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/diarized_embeddings
-# micromamba run -n cld python src/data_extraction/embed_clips.py --spkr CXN --samples-per-timepoint ${diarized_cxn_samples} --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/diarized_embeddings
+# embed diarized (reads from data/created/diarized_clips, writes to data/created/diarized_embeddings)
+micromamba run -n cld python src/data_extraction/embed_clips.py --spkr CHN --samples-per-timepoint ${diarized_chn_samples} --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/diarized_embeddings
+micromamba run -n cld python src/data_extraction/embed_clips.py --spkr FAN --samples-per-timepoint ${diarized_fan_samples} --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/diarized_embeddings
+micromamba run -n cld python src/data_extraction/embed_clips.py --spkr MAN --samples-per-timepoint ${diarized_man_samples} --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/diarized_embeddings
+micromamba run -n cld python src/data_extraction/embed_clips.py --spkr CXN --samples-per-timepoint ${diarized_cxn_samples} --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/diarized_embeddings
 
-# # extract f0 and embeddings (writes to data/created/embeddings_f0)
-# micromamba run -n cld python src/data_extraction/extract_f0.py --source CHN --samples-per-timepoint ${f0_chn_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
-# micromamba run -n cld python src/data_extraction/extract_f0.py --source FAN --samples-per-timepoint ${f0_fan_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
-# micromamba run -n cld python src/data_extraction/extract_f0.py --source MAN --samples-per-timepoint ${f0_man_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
-# micromamba run -n cld python src/data_extraction/extract_f0.py --source CXN --samples-per-timepoint ${f0_cxn_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
+# extract f0 and embeddings (writes to data/created/embeddings_f0)
+micromamba run -n cld python src/data_extraction/extract_f0.py --source CHN --samples-per-timepoint ${f0_chn_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
+micromamba run -n cld python src/data_extraction/extract_f0.py --source FAN --samples-per-timepoint ${f0_fan_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
+micromamba run -n cld python src/data_extraction/extract_f0.py --source MAN --samples-per-timepoint ${f0_man_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
+micromamba run -n cld python src/data_extraction/extract_f0.py --source CXN --samples-per-timepoint ${f0_cxn_samples} --diarized-embeddings-dir ${CREATED_DIR}/diarized_embeddings --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${CREATED_DIR}/embeddings_f0
 
 # get CIs (test: 0–10 only; full: 0–100). Writes to data/created/dist_CI.
 if [ "$variant" == "test" ]; then
@@ -78,22 +78,22 @@ else
   k=200
   n_bootstrap=1000
 fi
-# for pct in $pct_list; do
-#   echo "=== Running generate_ci.py --contam-pct $pct --metric euclidean ==="
-#   micromamba run -n cld python src/generate_ci.py \
-#   --metric euclidean \
-#   --contam-pct "$pct" \
-#   --k $k \
-#   --n-bootstrap $n_bootstrap \
-#   --bootstrap-seed 42 \
-#   --fan-centroid-per-timepoint $fan_centroid_per_timepoint \
-#   --f0-root ${CREATED_DIR}/embeddings_f0 \
-#   --out-root ${CREATED_DIR}/dist_CI \
-#   --chn-suffix _${f0_chn_samples}_seed42 \
-#   --fan-suffix _${f0_fan_samples}_seed42 \
-#   --man-suffix _${f0_man_samples}_seed42 \
-#   --cxn-suffix _${f0_cxn_samples}_seed42
-# done
+for pct in $pct_list; do
+  echo "=== Running generate_ci.py --contam-pct $pct --metric euclidean ==="
+  micromamba run -n cld python src/generate_ci.py \
+  --metric euclidean \
+  --contam-pct "$pct" \
+  --k $k \
+  --n-bootstrap $n_bootstrap \
+  --bootstrap-seed 42 \
+  --fan-centroid-per-timepoint $fan_centroid_per_timepoint \
+  --f0-root ${CREATED_DIR}/embeddings_f0 \
+  --out-root ${CREATED_DIR}/dist_CI \
+  --chn-suffix _${f0_chn_samples}_seed42 \
+  --fan-suffix _${f0_fan_samples}_seed42 \
+  --man-suffix _${f0_man_samples}_seed42 \
+  --cxn-suffix _${f0_cxn_samples}_seed42
+done
 
 for pct in $pct_list; do
   echo "=== Running generate_ci.py --contam-pct $pct --metric cosine ==="
