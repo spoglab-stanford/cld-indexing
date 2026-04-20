@@ -78,22 +78,22 @@ else
   k=200
   n_bootstrap=1000
 fi
-for pct in $pct_list; do
-  echo "=== Running generate_ci.py --contam-pct $pct --metric euclidean ==="
-  micromamba run -n cld python src/generate_ci.py \
-  --metric euclidean \
-  --contam-pct "$pct" \
-  --k $k \
-  --n-bootstrap $n_bootstrap \
-  --bootstrap-seed 42 \
-  --fan-centroid-per-timepoint $fan_centroid_per_timepoint \
-  --f0-root ${CREATED_DIR}/embeddings_f0 \
-  --out-root ${CREATED_DIR}/dist_CI \
-  --chn-suffix _${f0_chn_samples}_seed42 \
-  --fan-suffix _${f0_fan_samples}_seed42 \
-  --man-suffix _${f0_man_samples}_seed42 \
-  --cxn-suffix _${f0_cxn_samples}_seed42
-done
+# for pct in $pct_list; do
+#   echo "=== Running generate_ci.py --contam-pct $pct --metric euclidean ==="
+#   micromamba run -n cld python src/generate_ci.py \
+#   --metric euclidean \
+#   --contam-pct "$pct" \
+#   --k $k \
+#   --n-bootstrap $n_bootstrap \
+#   --bootstrap-seed 42 \
+#   --fan-centroid-per-timepoint $fan_centroid_per_timepoint \
+#   --f0-root ${CREATED_DIR}/embeddings_f0 \
+#   --out-root ${CREATED_DIR}/dist_CI \
+#   --chn-suffix _${f0_chn_samples}_seed42 \
+#   --fan-suffix _${f0_fan_samples}_seed42 \
+#   --man-suffix _${f0_man_samples}_seed42 \
+#   --cxn-suffix _${f0_cxn_samples}_seed42
+# done
 
 for pct in $pct_list; do
   echo "=== Running generate_ci.py --contam-pct $pct --metric cosine ==="

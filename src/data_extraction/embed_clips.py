@@ -79,6 +79,40 @@ def discover_segment_groups(base_data_dir):
     return groups
 
 
+def load_sm_clip_filter(sm_preds_csv_path, target_classification):
+    sm_df = pd.read_csv(sm_preds_csv_path)
+
+    id_col = "clip_id" if "clip_id" in sm_df.columns else "id" if "id" in sm_df.columns else None
+    class_col = (
+        "classification" if "classification" in sm_df.columns
+        else "prediction_class_name" if "prediction_class_name" in sm_df.columns
+        else None
+    )
+    needed = {"child_id", "timepoint"}
+    if id_col is None or class_col is None or not needed.issubset(set(sm_df.columns)):
+        raise ValueError(
+            "sm_preds csv must include child_id, timepoint, and either "
+            "clip_id|id and classification|prediction_class_name columns."
+        )
+
+    sm_df = sm_df[["child_id", "timepoint", id_col, class_col]].copy()
+    sm_df["base_clip_id"] = sm_df[id_col].astype(str).str.replace(r"_segment_\d+$", "", regex=True)
+    sm_df[class_col] = sm_df[class_col].astype(str)
+
+    # A clip belongs to a class only when all of its segment labels are that class.
+    clip_ok = (
+        sm_df.groupby(["child_id", "timepoint", "base_clip_id"])[class_col]
+        .apply(lambda s: set(s.dropna().tolist()) == {target_classification})
+        .reset_index(name="keep")
+    )
+    clip_ok = clip_ok[clip_ok["keep"]]
+
+    allowed_by_pair = {}
+    for (child_id, timepoint), sub in clip_ok.groupby(["child_id", "timepoint"]):
+        allowed_by_pair[(str(child_id), str(timepoint))] = set(sub["base_clip_id"].astype(str).tolist())
+    return allowed_by_pair
+
+
 def process_metadata_file(
     base_data_dir,
     feature_extractor,
@@ -88,6 +122,7 @@ def process_metadata_file(
     master_rows,
     test_single=False,
     samples_per_timepoint=None,
+    sm_allowed_clip_ids_by_pair=None,
 ):
     print(f"\nProcessing diarized clips: {base_data_dir}")
     discovered = discover_segment_groups(base_data_dir)
@@ -119,6 +154,13 @@ def process_metadata_file(
         metadata_output_path = os.path.join(child_dir, f"{timepoint}_metadata.csv")
         if samples_per_timepoint and len(group_df) > samples_per_timepoint:
             group_df = group_df.sample(n=samples_per_timepoint, random_state=42)
+        if sm_allowed_clip_ids_by_pair is not None:
+            allowed = sm_allowed_clip_ids_by_pair.get((str(child_id), str(timepoint)), set())
+            group_df = group_df[group_df["wav_filename"].apply(
+                lambda p: os.path.splitext(os.path.basename(str(p)))[0] in allowed
+            )]
+            if group_df.empty:
+                continue
         group_df = group_df.sort_values(by=["wav_filename"]).reset_index(drop=True)
 
         all_layers_embeddings = {idx: [] for idx in layers_to_extract}
@@ -160,6 +202,9 @@ def main(
     corpus="FAN",
     output_dir=None,
     diarized_clips_dir=None,
+    speech_maturity_filter=False,
+    speech_maturity_classification=None,
+    sm_preds_csv_path="sm_preds.csv",
 ):
     script_dir = os.path.dirname(os.path.abspath(__file__))
     data_root = os.path.normpath(os.path.join(script_dir, "..", "..", "data"))
@@ -182,6 +227,15 @@ def main(
 
     feature_extractor, model = load_hubert()
     output_dir_for_model = os.path.join(output_base_dir, "hubert")
+    sm_allowed_clip_ids_by_pair = None
+    if speech_maturity_filter:
+        if not speech_maturity_classification:
+            raise ValueError("--speech-maturity-classification is required when --speech-maturity-filter is set.")
+        sm_allowed_clip_ids_by_pair = load_sm_clip_filter(sm_preds_csv_path, speech_maturity_classification)
+        print(
+            f"Speech-maturity filtering enabled: keeping clips with all segments classified as "
+            f"'{speech_maturity_classification}' from {sm_preds_csv_path}"
+        )
 
     process_metadata_file(
         base_data_dir=segment_dir,
@@ -192,6 +246,7 @@ def main(
         master_rows=master_rows,
         test_single=test_single,
         samples_per_timepoint=samples_per_timepoint,
+        sm_allowed_clip_ids_by_pair=sm_allowed_clip_ids_by_pair,
     )
 
     print("\nDone extracting embeddings for HuBERT")
@@ -217,6 +272,9 @@ if __name__ == "__main__":
     parser.add_argument("--spkr", type=str, choices=["CHN", "FAN", "MAN", "CXN"], default="FAN", help="Corpus (default: FAN)")
     parser.add_argument("--output-dir", type=str, default=None, metavar="DIR", help="Output directory (default: data/created/diarized_embeddings)")
     parser.add_argument("--diarized-clips-dir", type=str, default=None, metavar="DIR", help="Root of diarized clips (default: data/created/diarized_clips)")
+    parser.add_argument("--speech-maturity-filter", action="store_true", help="Enable filtering clips using speech-maturity predictions")
+    parser.add_argument("--speech-maturity-classification", type=str, default=None, help="Only keep clips where all segments have this speech-maturity class")
+    parser.add_argument("--sm-preds-csv-path", type=str, default="sm_preds.csv", metavar="CSV", help="Path to speech-maturity predictions csv (default: sm_preds.csv)")
     args = parser.parse_args()
     main(
         test_single=args.test,
@@ -224,4 +282,7 @@ if __name__ == "__main__":
         corpus=args.spkr,
         output_dir=args.output_dir,
         diarized_clips_dir=args.diarized_clips_dir,
+        speech_maturity_filter=args.speech_maturity_filter,
+        speech_maturity_classification=args.speech_maturity_classification,
+        sm_preds_csv_path=args.sm_preds_csv_path,
     )
