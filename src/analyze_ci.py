@@ -49,9 +49,9 @@ TP_MARKERS = ["o", "^", "s", "D", "p", "h"]
 # Template table: section headers and (stat key, display name) rows (for Excel sheets)
 TABLE_SECTIONS = [
     ("Fixed-effect coefficients:", [
-        ("beta_distance_z", "Distance (β)"),
+        ("beta_mean_distance_z", "Mean distance (β)"),
         ("beta_hearing_age_z", "Hearing age (β)"),
-        ("beta_mean_f0_z", "Mean F0 (β)"),
+        ("beta_mean_mean_f0_z", "Mean mean F0 (β)"),
         ("beta_mean_vocalization_length_z", "Mean vocalization length (β)"),
     ]),
     ("Model comparison:", [
@@ -62,25 +62,25 @@ TABLE_SECTIONS = [
     ]),
     ("Incremental variance explained:", [
         ("pct_var_explained_hearing_age_z", "Hearing age (%)"),
-        ("pct_var_explained_mean_f0_z", "Mean F0 (%)"),
+        ("pct_var_explained_mean_mean_f0_z", "Mean mean F0 (%)"),
         ("pct_var_explained_mean_vocalization_length_z", "Mean vocalization length (%)"),
-        ("pct_var_explained_distance_z", "Distance (%)"),
+        ("pct_var_explained_mean_distance_z", "Mean distance (%)"),
     ]),
 ]
 
 # (stat key in ci_stats, figure title for that metric)
 METRIC_STATS = [
-    ("beta_distance_z", "Beta (distance)"),
+    ("beta_mean_distance_z", "Beta (mean distance)"),
     ("beta_hearing_age_z", "Hearing age (β)"),
-    ("beta_mean_f0_z", "Mean F0 (β)"),
+    ("beta_mean_mean_f0_z", "Mean mean F0 (β)"),
     ("beta_mean_vocalization_length_z", "Mean vocalization length (β)"),
     ("delta_aic", "Delta AIC"),
     ("LR", "LLR"),
     ("p_lr", "LR test p"),
     ("pct_var_explained_hearing_age_z", "Hearing age % variance explained"),
-    ("pct_var_explained_mean_f0_z", "Mean F0 % variance explained"),
+    ("pct_var_explained_mean_mean_f0_z", "Mean mean F0 % variance explained"),
     ("pct_var_explained_mean_vocalization_length_z", "Mean vocalization length % variance explained"),
-    ("pct_var_explained_distance_z", "Distance % variance explained"),
+    ("pct_var_explained_mean_distance_z", "Mean distance % variance explained"),
 ]
 
 EXPERIMENT_DIR_PATTERN = re.compile(
@@ -372,7 +372,7 @@ def load_sweep_data_v2(experiment_dir: Path) -> pd.DataFrame:
 
 def _load_ci_agg_beta_and_intercept(contam_dir: Path) -> dict[str, dict]:
     """
-    Load beta_distance_z and Intercept (mean, ci_lo, ci_hi) per outcome from ci_stats.csv.
+    Load beta_mean_distance_z and Intercept (mean, ci_lo, ci_hi) per outcome from ci_stats.csv.
     Returns dict outcome -> {"beta_mean","beta_ci_lo","beta_ci_hi","intercept_mean","intercept_ci_lo","intercept_ci_hi"}.
     """
     csv_path = contam_dir / "ci_stats.csv"
@@ -382,7 +382,7 @@ def _load_ci_agg_beta_and_intercept(contam_dir: Path) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for oc in df["outcome"].dropna().unique():
         sub = df[df["outcome"] == oc]
-        beta_row = sub[sub["stat"] == "beta_distance_z"]
+        beta_row = sub[sub["stat"] == "beta_mean_distance_z"]
         intercept_row = sub[sub["stat"] == "Intercept"]
         if beta_row.empty:
             continue
@@ -409,14 +409,14 @@ def _load_ci_agg_beta_and_intercept(contam_dir: Path) -> dict[str, dict]:
 
 
 def _load_bootstrap_samples(contam_dir: Path, outcome: str, metric: str) -> pd.DataFrame | None:
-    """Load `{outcome}_{metric}_samples.csv` and return columns Intercept and beta_distance_z."""
+    """Load `{outcome}_{metric}_samples.csv` and return columns Intercept and beta_mean_distance_z."""
     path = contam_dir / f"{outcome}_{metric}_samples.csv"
     if not path.is_file():
         return None
     df = pd.read_csv(path)
-    if "Intercept" not in df.columns or "beta_distance_z" not in df.columns:
+    if "Intercept" not in df.columns or "beta_mean_distance_z" not in df.columns:
         return None
-    return df[["Intercept", "beta_distance_z"]].dropna(how="all")
+    return df[["Intercept", "beta_mean_distance_z"]].dropna(how="all")
 
 
 def _load_avg_distance_per_timepoint(contam_dir: Path, outcome: str, metric: str) -> pd.DataFrame | None:
@@ -427,11 +427,11 @@ def _load_avg_distance_per_timepoint(contam_dir: Path, outcome: str, metric: str
     if not path.is_file():
         return None
     df = pd.read_csv(path)
-    needed = {"distance", "child_id", "timepoint"}
+    needed = {"mean_distance", "child_id", "timepoint"}
     if not needed.issubset(df.columns):
         return None
-    agg = df.groupby(["child_id", "timepoint"], as_index=False)["distance"].mean()
-    agg = agg.rename(columns={"distance": "avg_distance"})
+    agg = df.groupby(["child_id", "timepoint"], as_index=False)["mean_distance"].mean()
+    agg = agg.rename(columns={"mean_distance": "avg_distance"})
     return agg
 
 
@@ -498,7 +498,7 @@ def plot_metric_model_fits(
 
         assert bs_df is not None
         inter = bs_df["Intercept"].to_numpy()
-        beta = bs_df["beta_distance_z"].to_numpy()
+        beta = bs_df["beta_mean_distance_z"].to_numpy()
         fitted = inter[:, np.newaxis] + beta[:, np.newaxis] * x_line[np.newaxis, :]
         y_lo = np.nanpercentile(fitted, 2.5, axis=0)
         y_hi = np.nanpercentile(fitted, 97.5, axis=0)
@@ -552,7 +552,7 @@ def plot_metric_model_fits(
                         linewidth=1.5,
                     )
 
-        ax.set_xlabel("Distance (z)" if panel_idx == 2 else "", fontsize=22, fontweight="bold")
+        ax.set_xlabel("Mean distance (z)" if panel_idx == 2 else "", fontsize=22, fontweight="bold")
         ax.set_ylabel(y_label if outcome == "hearing_age" else f"{y_label} (z)", fontsize=22, fontweight="bold")
         ax.tick_params(axis="both", labelsize=18)
         for label in ax.get_xticklabels() + ax.get_yticklabels():
