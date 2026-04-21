@@ -216,24 +216,6 @@ def aggregate_to_timepoint(df: pd.DataFrame) -> pd.DataFrame:
     return agg
 
 
-def load_fan_centroid(fan_dir: Path, max_rows: int | None = None, metric: str = "euclidean") -> np.ndarray:
-    """Load FAN embeddings and return a single global centroid (mean over all rows, or first max_rows if set).
-
-    For cosine metric, each FAN row is L2-normalized before averaging so the centroid is built from unit vectors.
-    """
-    embeddings_path = fan_dir / "embeddings.npy"
-    if not embeddings_path.exists():
-        raise FileNotFoundError(f"FAN embeddings not found: {fan_dir}")
-
-    embeddings = np.load(embeddings_path, allow_pickle=False)
-    if max_rows is not None:
-        embeddings = embeddings[:max_rows]
-    if metric == "cosine":
-        embeddings = _l2_normalize_rows(embeddings)
-    centroid = np.mean(embeddings, axis=0)
-    return centroid
-
-
 # Number of FAN clips per timepoint used for centroid when using FAN_900 (rest go to contamination pool)
 FAN_CENTROID_PER_TIMEPOINT = 200
 
@@ -846,32 +828,28 @@ def main():
     CXN_DIR = dirs["CXN_DIR"]
     MAN_DIR = dirs["MAN_DIR"]
 
+    print(
+        "Loading FAN centroid "
+        f"(FAN_900: first {fan_centroid_per_timepoint} per timepoint)..."
+    )
+    fan_centroid, fan_pool = load_fan_centroid_and_pool_from_900(
+        FAN_DIR,
+        metric=args.metric,
+        fan_centroid_per_timepoint=fan_centroid_per_timepoint,
+        contamination_pool_cap=contamination_pool_cap,
+    )
+    print(
+        f"  FAN centroid shape: {fan_centroid.shape} "
+        f"(from first {fan_centroid_per_timepoint} per timepoint in {FAN_DIR.name})"
+    )
+
     contam_pools = None
     if contam_pct > 0:
-        print(
-            "Loading FAN centroid and contamination pools "
-            f"(FAN_900: first {fan_centroid_per_timepoint} per timepoint for centroid, rest + CXN + MAN for pools)..."
-        )
-        fan_centroid, fan_pool = load_fan_centroid_and_pool_from_900(
-            FAN_DIR,
-            metric=args.metric,
-            fan_centroid_per_timepoint=fan_centroid_per_timepoint,
-            contamination_pool_cap=contamination_pool_cap,
-        )
-        print(f"  FAN centroid shape: {fan_centroid.shape}; FAN pool size: {len(fan_pool)}")
+        print(f"  FAN pool size: {len(fan_pool)}")
         cxn_pool = load_contamination_pool(CXN_DIR, fan_centroid, args.metric, contamination_pool_cap=contamination_pool_cap)
         man_pool = load_contamination_pool(MAN_DIR, fan_centroid, args.metric, contamination_pool_cap=contamination_pool_cap)
         print(f"  CXN pool size: {len(cxn_pool)}; MAN pool size: {len(man_pool)}")
         contam_pools = {"FAN": fan_pool, "CXN": cxn_pool, "MAN": man_pool}
-    else:
-        print("Loading FAN centroid...")
-        fan_centroid = load_fan_centroid(
-            FAN_DIR, max_rows=fan_centroid_per_timepoint, metric=args.metric
-        )
-        print(
-            f"  FAN centroid shape: {fan_centroid.shape} "
-            f"(from first {fan_centroid_per_timepoint} examples in {FAN_DIR.name})"
-        )
 
     print("Loading CHN data and computing distances...")
     df_clips = load_chn_data(CHN_DIR, metric=args.metric, fan_centroid=fan_centroid)

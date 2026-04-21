@@ -56,15 +56,10 @@ fi
 # micromamba run -n cld python src/data_extraction/chop_longform.py --spkr MAN --samples-per-timepoint ${diarized_man_samples} --output-dir ${CREATED_DIR}/diarized_clips
 # micromamba run -n cld python src/data_extraction/chop_longform.py --spkr CXN --samples-per-timepoint ${diarized_cxn_samples} --output-dir ${CREATED_DIR}/diarized_clips
 
-# Run the rest of the pipeline twice with CHN filtered by speech-maturity class.
+# Run the rest of the pipeline per speech-maturity class.
 SM_PREDS_CSV_PATH="${SM_PREDS_CSV_PATH:-${PROJECT_ROOT}/data/created/sm_preds/sm_preds.csv}"
-for sm_class in Canonical Non-Canonical; do
-  if [ "$sm_class" == "Canonical" ]; then
-    sm_tag="canonical"
-  else
-    sm_tag="noncanonical"
-  fi
-  sm_created_dir="${CREATED_DIR}/sm_${sm_tag}"
+for sm_class in Speech Canonical Non-Canonical; do
+  sm_created_dir="${CREATED_DIR}/sm_${sm_class}"
 
   # embed diarized (reads from data/created/diarized_clips, writes to sm-specific diarized_embeddings)
   micromamba run -n cld python src/data_extraction/embed_clips.py --spkr CHN --samples-per-timepoint ${diarized_chn_samples} --diarized-clips-dir ${CREATED_DIR}/diarized_clips --output-dir ${sm_created_dir}/diarized_embeddings --speech-maturity-filter --speech-maturity-classification "${sm_class}" --sm-preds-csv-path "${SM_PREDS_CSV_PATH}"

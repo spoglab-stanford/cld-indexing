@@ -80,35 +80,66 @@ def discover_segment_groups(base_data_dir):
 
 
 def load_sm_clip_filter(sm_preds_csv_path, target_classification):
+    allowed_targets = {"Canonical", "Speech", "Non-Canonical"}
+    if target_classification not in allowed_targets:
+        raise ValueError(
+            "--speech-maturity-classification must be one of: Canonical, Speech, Non-Canonical."
+        )
     sm_df = pd.read_csv(sm_preds_csv_path)
 
-    id_col = "clip_id" if "clip_id" in sm_df.columns else "id" if "id" in sm_df.columns else None
+    id_col = (
+        "wav_filename" if "wav_filename" in sm_df.columns
+        else "clip_id" if "clip_id" in sm_df.columns
+        else "id" if "id" in sm_df.columns
+        else None
+    )
+    time_col = (
+        "timepoint_segmeta" if "timepoint_segmeta" in sm_df.columns
+        else "timepoint" if "timepoint" in sm_df.columns
+        else None
+    )
     class_col = (
         "classification" if "classification" in sm_df.columns
         else "prediction_class_name" if "prediction_class_name" in sm_df.columns
         else None
     )
-    needed = {"child_id", "timepoint"}
-    if id_col is None or class_col is None or not needed.issubset(set(sm_df.columns)):
+    needed = {"child_id"}
+    if id_col is None or time_col is None or class_col is None or not needed.issubset(set(sm_df.columns)):
         raise ValueError(
-            "sm_preds csv must include child_id, timepoint, and either "
-            "clip_id|id and classification|prediction_class_name columns."
+            "sm_preds csv must include child_id, timepoint/timepoint_segmeta, and either "
+            "wav_filename|clip_id|id and classification|prediction_class_name columns."
         )
 
-    sm_df = sm_df[["child_id", "timepoint", id_col, class_col]].copy()
-    sm_df["base_clip_id"] = sm_df[id_col].astype(str).str.replace(r"_segment_\d+$", "", regex=True)
+    sm_df = sm_df[["child_id", time_col, id_col, class_col]].copy()
+    sm_df["base_clip_id"] = sm_df[id_col].astype(str)
+    if id_col == "wav_filename":
+        sm_df["base_clip_id"] = sm_df["base_clip_id"].apply(lambda p: os.path.splitext(os.path.basename(p))[0])
+    else:
+        sm_df["base_clip_id"] = sm_df["base_clip_id"].str.replace(r"_segment_\d+$", "", regex=True)
     sm_df[class_col] = sm_df[class_col].astype(str)
+    sm_df["timepoint_key"] = sm_df[time_col].astype(str)
 
-    # A clip belongs to a class only when all of its segment labels are that class.
+    # A clip belongs to:
+    # - Canonical: all segment labels are Canonical
+    # - Non-Canonical: all segment labels are Non-Canonical
+    # - Speech: all segment labels are in {Canonical, Non-Canonical}, and at least one exists
     clip_ok = (
-        sm_df.groupby(["child_id", "timepoint", "base_clip_id"])[class_col]
-        .apply(lambda s: set(s.dropna().tolist()) == {target_classification})
+        sm_df.groupby(["child_id", "timepoint_key", "base_clip_id"])[class_col]
+        .apply(
+            lambda s: (
+                set(s.dropna().tolist()) == {target_classification}
+                if target_classification != "Speech"
+                else (lambda labels: bool(labels) and labels.issubset({"Canonical", "Non-Canonical"}))(
+                    set(s.dropna().tolist())
+                )
+            )
+        )
         .reset_index(name="keep")
     )
     clip_ok = clip_ok[clip_ok["keep"]]
 
     allowed_by_pair = {}
-    for (child_id, timepoint), sub in clip_ok.groupby(["child_id", "timepoint"]):
+    for (child_id, timepoint), sub in clip_ok.groupby(["child_id", "timepoint_key"]):
         allowed_by_pair[(str(child_id), str(timepoint))] = set(sub["base_clip_id"].astype(str).tolist())
     return allowed_by_pair
 
