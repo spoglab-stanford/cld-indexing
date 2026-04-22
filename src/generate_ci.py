@@ -609,7 +609,7 @@ def _run_bootstrap_experiment(
         else:
             df = df_dv.merge(
                 df_age,
-                left_on=["child_id", "timepoint"],``
+                left_on=["child_id", "timepoint"],
                 right_on=["child_id", "timepoint"],
                 how="inner",
                 suffixes=("_dv", ""),
