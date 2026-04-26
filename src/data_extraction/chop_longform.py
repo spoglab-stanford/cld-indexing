@@ -17,49 +17,25 @@ def extract_time(text):
     return float(text[2:-1])
 
 
-def build_chn_utt_pool(input_root, allowed_child_timepoints, filter_child=None, filter_tp=None):
-    """Collect empirical (childUttCnt, childUttLen) tuples from CHN segments."""
-    pool = []
-    child_ids = sorted([d for d in os.listdir(input_root) if os.path.isdir(os.path.join(input_root, d))])
-    if filter_child:
-        child_ids = [filter_child] if filter_child in child_ids else []
-    for child_id in child_ids:
-        child_path = os.path.join(input_root, child_id)
-        tps = sorted([d for d in os.listdir(child_path) if os.path.isdir(os.path.join(child_path, d))])
-        if filter_tp:
-            tps = [filter_tp] if filter_tp in tps else []
-        for tp in tps:
-            if (child_id, tp) not in allowed_child_timepoints:
-                continue
-            tp_path = os.path.join(child_path, tp)
-            wav_files = sorted([f for f in os.listdir(tp_path) if f.endswith('.wav')])
-            for wav_file in wav_files:
-                its_path = os.path.join(tp_path, wav_file.replace('.wav', '.its'))
-                if not os.path.exists(its_path):
-                    continue
-                try:
-                    doc = etree.parse(its_path)
-                except Exception:
-                    continue
-                for seg in doc.iter('Segment'):
-                    if seg.attrib.get('spkr') != 'CHN':
-                        continue
-                    cnt = seg.attrib.get('childUttCnt')
-                    utt_len = seg.attrib.get('childUttLen')
-                    if cnt is None or utt_len is None:
-                        continue
-                    if str(cnt).strip() == '' or str(utt_len).strip() == '':
-                        continue
-                    pool.append((cnt, utt_len))
-    return pool
-
-
-def find_segments(its_file, timepoint, child_id, spkr_tag, rng, chn_utt_pool):
+def find_segments(its_file, timepoint, child_id, spkr_tag, rng):
     """Parse ITS and return segment dicts for the given spkr tag."""
     out = []
     try:
         doc = etree.parse(its_file)
         its_name = os.path.basename(its_file).replace('.its', '')
+        chn_utt_pool = []
+        if spkr_tag == 'CXN':
+            # Build a joint (utt_count, utt_len) pool from CHN segments in this recording only.
+            for seg in doc.iter('Segment'):
+                if seg.attrib.get('spkr') != 'CHN':
+                    continue
+                cnt = seg.attrib.get('childUttCnt')
+                utt_len = seg.attrib.get('childUttLen')
+                if cnt is None or utt_len is None:
+                    continue
+                if str(cnt).strip() == '' or str(utt_len).strip() == '':
+                    continue
+                chn_utt_pool.append((cnt, utt_len))
         for seg_id, seg in enumerate(doc.iter('Segment')):
             if seg.attrib['spkr'] != spkr_tag:
                 continue
@@ -173,11 +149,6 @@ def process_source(input_root, output_root, spkr_tag, filter_child, filter_tp,
             print(f"Warning: child_id '{filter_child}' not in {input_root}")
             return all_segments
         child_ids = [filter_child]
-    chn_utt_pool = build_chn_utt_pool(
-        input_root, allowed_child_timepoints, filter_child=filter_child, filter_tp=filter_tp
-    ) if spkr_tag == 'CXN' else []
-    if spkr_tag == 'CXN':
-        print(f"CXN sampling pool size from CHN utterances: {len(chn_utt_pool)}")
 
     for child_id in child_ids:
         child_path = os.path.join(input_root, child_id)
@@ -199,7 +170,7 @@ def process_source(input_root, output_root, spkr_tag, filter_child, filter_tp,
                 its_path = os.path.join(tp_path, wav_file.replace('.wav', '.its'))
                 wav_path = os.path.join(tp_path, wav_file)
                 if os.path.exists(its_path):
-                    tp_segments.extend(find_segments(its_path, tp, child_id, spkr_tag, rng, chn_utt_pool))
+                    tp_segments.extend(find_segments(its_path, tp, child_id, spkr_tag, rng))
                 else:
                     print(f"ITS missing for {wav_path}, adding null entry.")
                     all_segments.append(null_entry(child_id, tp, os.path.join(tp, wav_file)))
