@@ -4,7 +4,7 @@ Compute distances from CHN speech embeddings to FAN centroid.
 
 Exp 1: Aggregate to timepoint level (mean_distance + mean speech-feature covariates per child_id+timepoint).
   Dependent variable: mcdi_raw_wp (from metadata), z-scored.
-  Predictors: hearing_age, mean_mean_f0, mean_vocalization_length, mean_average_dB,
+  Predictors: hearing_age, mean_mean_f0, mean_vocalization_length, mean_mean_dB,
   mean_peak_dB, mean_utt_count, mean_utt_length, mean_distance (z-scored).
   Model 1: mcdi_raw_wp_z ~ hearing_age_z + speech covariates
   Model 2: mcdi_raw_wp_z ~ hearing_age_z + speech covariates + mean_distance_z
@@ -49,7 +49,7 @@ PLOT_OUT_DIR = None  # set in main() to DIST_CI_BASE / f"seed{seed}_{metric}"
 SPEECH_FEATURES = [
     "mean_f0",
     "vocalization_length",
-    "average_dB",
+    "mean_dB",
     "peak_dB",
     "utt_count",
     "utt_length",
@@ -220,7 +220,7 @@ def aggregate_to_timepoint(df: pd.DataFrame) -> pd.DataFrame:
     agg = df.groupby(["child_id", "timepoint"], as_index=False).agg(
         mean_mean_f0=("mean_f0", "mean"),
         mean_vocalization_length=("vocalization_length", "mean"),
-        mean_average_dB=("average_dB", "mean"),
+        mean_mean_dB=("mean_dB", "mean"),
         mean_peak_dB=("peak_dB", "mean"),
         mean_utt_count=("utt_count", "mean"),
         mean_utt_length=("utt_length", "mean"),
@@ -364,7 +364,7 @@ def _pct_variance_explained_model2(df: pd.DataFrame, cld: str, dv_name: str, r2)
         "hearing_age_z",
         "mean_mean_f0_z",
         "mean_vocalization_length_z",
-        "mean_average_dB_z",
+        "mean_mean_dB_z",
         "mean_peak_dB_z",
         "mean_utt_count_z",
         "mean_utt_length_z",
@@ -396,7 +396,7 @@ def _pct_variance_explained_model2_hearing_age(df: pd.DataFrame, r2) -> dict[str
     formula_parts = [
         "mean_mean_f0_z",
         "mean_vocalization_length_z",
-        "mean_average_dB_z",
+        "mean_mean_dB_z",
         "mean_peak_dB_z",
         "mean_utt_count_z",
         "mean_utt_length_z",
@@ -431,7 +431,7 @@ def _fit_models_hearing_age_and_extract_stats(df: pd.DataFrame) -> dict | None:
     df["hearing_age_z"] = zscore(df["hearing_age"])
     df["mean_mean_f0_z"] = zscore(df["mean_mean_f0"])
     df["mean_vocalization_length_z"] = zscore(df["mean_vocalization_length"])
-    df["mean_average_dB_z"] = zscore(df["mean_average_dB"])
+    df["mean_mean_dB_z"] = zscore(df["mean_mean_dB"])
     df["mean_peak_dB_z"] = zscore(df["mean_peak_dB"])
     df["mean_utt_count_z"] = zscore(df["mean_utt_count"])
     df["mean_utt_length_z"] = zscore(df["mean_utt_length"])
@@ -439,7 +439,7 @@ def _fit_models_hearing_age_and_extract_stats(df: pd.DataFrame) -> dict | None:
 
     formula1 = (
         "hearing_age_z ~ mean_mean_f0_z + mean_vocalization_length_z + "
-        "mean_average_dB_z + mean_peak_dB_z + mean_utt_count_z + mean_utt_length_z"
+        "mean_mean_dB_z + mean_peak_dB_z + mean_utt_count_z + mean_utt_length_z"
     )
     formula2 = formula1 + " + mean_distance_z"
     try:
@@ -465,7 +465,7 @@ def _fit_models_hearing_age_and_extract_stats(df: pd.DataFrame) -> dict | None:
         "beta_hearing_age_z": np.nan,
         "beta_mean_mean_f0_z": r2.params.get("mean_mean_f0_z", np.nan),
         "beta_mean_vocalization_length_z": r2.params.get("mean_vocalization_length_z", np.nan),
-        "beta_mean_average_dB_z": r2.params.get("mean_average_dB_z", np.nan),
+        "beta_mean_mean_dB_z": r2.params.get("mean_mean_dB_z", np.nan),
         "beta_mean_peak_dB_z": r2.params.get("mean_peak_dB_z", np.nan),
         "beta_mean_utt_count_z": r2.params.get("mean_utt_count_z", np.nan),
         "beta_mean_utt_length_z": r2.params.get("mean_utt_length_z", np.nan),
@@ -482,14 +482,14 @@ def _fit_models_hearing_age_and_extract_stats(df: pd.DataFrame) -> dict | None:
         "p_hearing_age_z": np.nan,
         "p_mean_mean_f0_z": r2.pvalues.get("mean_mean_f0_z", np.nan),
         "p_mean_vocalization_length_z": r2.pvalues.get("mean_vocalization_length_z", np.nan),
-        "p_mean_average_dB_z": r2.pvalues.get("mean_average_dB_z", np.nan),
+        "p_mean_mean_dB_z": r2.pvalues.get("mean_mean_dB_z", np.nan),
         "p_mean_peak_dB_z": r2.pvalues.get("mean_peak_dB_z", np.nan),
         "p_mean_utt_count_z": r2.pvalues.get("mean_utt_count_z", np.nan),
         "p_mean_utt_length_z": r2.pvalues.get("mean_utt_length_z", np.nan),
         "pct_var_explained_hearing_age_z": np.nan,
         "pct_var_explained_mean_mean_f0_z": var_explained.get("mean_mean_f0_z", np.nan),
         "pct_var_explained_mean_vocalization_length_z": var_explained.get("mean_vocalization_length_z", np.nan),
-        "pct_var_explained_mean_average_dB_z": var_explained.get("mean_average_dB_z", np.nan),
+        "pct_var_explained_mean_mean_dB_z": var_explained.get("mean_mean_dB_z", np.nan),
         "pct_var_explained_mean_peak_dB_z": var_explained.get("mean_peak_dB_z", np.nan),
         "pct_var_explained_mean_utt_count_z": var_explained.get("mean_utt_count_z", np.nan),
         "pct_var_explained_mean_utt_length_z": var_explained.get("mean_utt_length_z", np.nan),
@@ -531,7 +531,7 @@ def _fit_models_and_extract_stats(
     df["hearing_age_z"] = zscore(df["hearing_age"])
     df["mean_mean_f0_z"] = zscore(df["mean_mean_f0"])
     df["mean_vocalization_length_z"] = zscore(df["mean_vocalization_length"])
-    df["mean_average_dB_z"] = zscore(df["mean_average_dB"])
+    df["mean_mean_dB_z"] = zscore(df["mean_mean_dB"])
     df["mean_peak_dB_z"] = zscore(df["mean_peak_dB"])
     df["mean_utt_count_z"] = zscore(df["mean_utt_count"])
     df["mean_utt_length_z"] = zscore(df["mean_utt_length"])
@@ -540,7 +540,7 @@ def _fit_models_and_extract_stats(
     # hearing_age_z included for all CLD metrics
     formula1 = (
         f"{dv_z_col} ~ hearing_age_z + mean_mean_f0_z + mean_vocalization_length_z + "
-        "mean_average_dB_z + mean_peak_dB_z + mean_utt_count_z + mean_utt_length_z"
+        "mean_mean_dB_z + mean_peak_dB_z + mean_utt_count_z + mean_utt_length_z"
     )
     formula2 = formula1 + " + mean_distance_z"
 
@@ -571,7 +571,7 @@ def _fit_models_and_extract_stats(
         "beta_hearing_age_z": r2.params.get("hearing_age_z", np.nan),
         "beta_mean_mean_f0_z": r2.params.get("mean_mean_f0_z", np.nan),
         "beta_mean_vocalization_length_z": r2.params.get("mean_vocalization_length_z", np.nan),
-        "beta_mean_average_dB_z": r2.params.get("mean_average_dB_z", np.nan),
+        "beta_mean_mean_dB_z": r2.params.get("mean_mean_dB_z", np.nan),
         "beta_mean_peak_dB_z": r2.params.get("mean_peak_dB_z", np.nan),
         "beta_mean_utt_count_z": r2.params.get("mean_utt_count_z", np.nan),
         "beta_mean_utt_length_z": r2.params.get("mean_utt_length_z", np.nan),
@@ -589,7 +589,7 @@ def _fit_models_and_extract_stats(
     out["p_hearing_age_z"] = r2.pvalues.get("hearing_age_z", np.nan)
     out["p_mean_mean_f0_z"] = r2.pvalues.get("mean_mean_f0_z", np.nan)
     out["p_mean_vocalization_length_z"] = r2.pvalues.get("mean_vocalization_length_z", np.nan)
-    out["p_mean_average_dB_z"] = r2.pvalues.get("mean_average_dB_z", np.nan)
+    out["p_mean_mean_dB_z"] = r2.pvalues.get("mean_mean_dB_z", np.nan)
     out["p_mean_peak_dB_z"] = r2.pvalues.get("mean_peak_dB_z", np.nan)
     out["p_mean_utt_count_z"] = r2.pvalues.get("mean_utt_count_z", np.nan)
     out["p_mean_utt_length_z"] = r2.pvalues.get("mean_utt_length_z", np.nan)
@@ -599,7 +599,7 @@ def _fit_models_and_extract_stats(
     out["pct_var_explained_hearing_age_z"] = var_explained.get("hearing_age_z", np.nan)
     out["pct_var_explained_mean_mean_f0_z"] = var_explained.get("mean_mean_f0_z", np.nan)
     out["pct_var_explained_mean_vocalization_length_z"] = var_explained.get("mean_vocalization_length_z", np.nan)
-    out["pct_var_explained_mean_average_dB_z"] = var_explained.get("mean_average_dB_z", np.nan)
+    out["pct_var_explained_mean_mean_dB_z"] = var_explained.get("mean_mean_dB_z", np.nan)
     out["pct_var_explained_mean_peak_dB_z"] = var_explained.get("mean_peak_dB_z", np.nan)
     out["pct_var_explained_mean_utt_count_z"] = var_explained.get("mean_utt_count_z", np.nan)
     out["pct_var_explained_mean_utt_length_z"] = var_explained.get("mean_utt_length_z", np.nan)
@@ -636,7 +636,7 @@ def _run_bootstrap_experiment(
         "beta_hearing_age_z",
         "beta_mean_mean_f0_z",
         "beta_mean_vocalization_length_z",
-        "beta_mean_average_dB_z",
+        "beta_mean_mean_dB_z",
         "beta_mean_peak_dB_z",
         "beta_mean_utt_count_z",
         "beta_mean_utt_length_z",
@@ -653,14 +653,14 @@ def _run_bootstrap_experiment(
         "p_hearing_age_z",
         "p_mean_mean_f0_z",
         "p_mean_vocalization_length_z",
-        "p_mean_average_dB_z",
+        "p_mean_mean_dB_z",
         "p_mean_peak_dB_z",
         "p_mean_utt_count_z",
         "p_mean_utt_length_z",
         "pct_var_explained_hearing_age_z",
         "pct_var_explained_mean_mean_f0_z",
         "pct_var_explained_mean_vocalization_length_z",
-        "pct_var_explained_mean_average_dB_z",
+        "pct_var_explained_mean_mean_dB_z",
         "pct_var_explained_mean_peak_dB_z",
         "pct_var_explained_mean_utt_count_z",
         "pct_var_explained_mean_utt_length_z",
@@ -690,7 +690,7 @@ def _run_bootstrap_experiment(
                     "hearing_age",
                     "mean_mean_f0",
                     "mean_vocalization_length",
-                    "mean_average_dB",
+                    "mean_mean_dB",
                     "mean_peak_dB",
                     "mean_utt_count",
                     "mean_utt_length",
@@ -713,7 +713,7 @@ def _run_bootstrap_experiment(
                     "hearing_age",
                     "mean_mean_f0",
                     "mean_vocalization_length",
-                    "mean_average_dB",
+                    "mean_mean_dB",
                     "mean_peak_dB",
                     "mean_utt_count",
                     "mean_utt_length",

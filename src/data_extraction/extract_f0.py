@@ -255,7 +255,7 @@ def load_segment_metadata_features(diarized_clips_dir: Path) -> pd.DataFrame:
 
     Returns DataFrame with:
       child_id, timepoint, clip_basename,
-      vocalization_length, average_dB, peak_dB, utt_count, utt_length.
+      vocalization_length, mean_dB, peak_dB, utt_count, utt_length.
     Empty DataFrame if the file is missing or required columns are absent.
     """
     path = Path(diarized_clips_dir).resolve() / "segments_metadata.csv"
@@ -264,7 +264,7 @@ def load_segment_metadata_features(diarized_clips_dir: Path) -> pd.DataFrame:
         "timepoint",
         "clip_basename",
         "vocalization_length",
-        "average_dB",
+        "mean_dB",
         "peak_dB",
         "utt_count",
         "utt_length",
@@ -287,12 +287,13 @@ def load_segment_metadata_features(diarized_clips_dir: Path) -> pd.DataFrame:
     out = df[need].rename(
         columns={
             "duration": "vocalization_length",
+            "average_dB": "mean_dB",
             "childUttCnt": "utt_count",
             "childUttLen": "utt_length",
         }
     )
     out["vocalization_length"] = pd.to_numeric(out["vocalization_length"], errors="coerce")
-    out["average_dB"] = pd.to_numeric(out["average_dB"], errors="coerce")
+    out["mean_dB"] = pd.to_numeric(out["mean_dB"], errors="coerce")
     out["peak_dB"] = pd.to_numeric(out["peak_dB"], errors="coerce")
     out["utt_count"] = pd.to_numeric(out["utt_count"], errors="coerce")
     out["utt_length"] = out["utt_length"].apply(_normalize_child_utt_len)
@@ -713,7 +714,7 @@ def main():
         )
     else:
         meta_df["vocalization_length"] = np.nan
-        meta_df["average_dB"] = np.nan
+        meta_df["mean_dB"] = np.nan
         meta_df["peak_dB"] = np.nan
         meta_df["utt_count"] = np.nan
         meta_df["utt_length"] = np.nan
