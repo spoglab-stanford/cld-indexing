@@ -222,9 +222,9 @@ def load_embeddings_from_csv_indices(
     return emb_stack[reorder]
 
 
-def _normalize_child_utt_len(value) -> float:
+def _normalize_utt_len(value) -> float:
     """
-    Normalize childUttLen values to float seconds.
+    Normalize utterance-length values to float seconds.
     Some values are wrapped like "P0.95S"; strip wrappers and parse numeric content.
     """
     if pd.isna(value):
@@ -249,7 +249,17 @@ def _normalize_child_utt_len(value) -> float:
         return np.nan
 
 
-def load_segment_metadata_features(diarized_clips_dir: Path) -> pd.DataFrame:
+def _utt_cols_for_source(source: str) -> tuple[str, str]:
+    source = str(source).upper()
+    if source == "FAN":
+        return ("femaleAdultUttCnt", "femaleAdultUttLen")
+    if source == "MAN":
+        return ("maleAdultUttCnt", "maleAdultUttLen")
+    # CHN and CXN both use child-style columns (CXN values are injected in chop_longform).
+    return ("childUttCnt", "childUttLen")
+
+
+def load_segment_metadata_features(diarized_clips_dir: Path, source: str) -> pd.DataFrame:
     """
     Load per-segment features from diarized_clips_dir/segments_metadata.csv.
 
@@ -281,22 +291,23 @@ def load_segment_metadata_features(diarized_clips_dir: Path) -> pd.DataFrame:
         )
     elif "clip_basename" not in df.columns:
         return pd.DataFrame(columns=out_cols)
-    need = ["child_id", "timepoint", "clip_basename", "duration", "average_dB", "peak_dB", "childUttCnt", "childUttLen"]
+    utt_count_col, utt_length_col = _utt_cols_for_source(source)
+    need = ["child_id", "timepoint", "clip_basename", "duration", "average_dB", "peak_dB", utt_count_col, utt_length_col]
     if not all(c in df.columns for c in need):
         return pd.DataFrame(columns=out_cols)
     out = df[need].rename(
         columns={
             "duration": "vocalization_length",
             "average_dB": "mean_dB",
-            "childUttCnt": "utt_count",
-            "childUttLen": "utt_length",
+            utt_count_col: "utt_count",
+            utt_length_col: "utt_length",
         }
     )
     out["vocalization_length"] = pd.to_numeric(out["vocalization_length"], errors="coerce")
     out["mean_dB"] = pd.to_numeric(out["mean_dB"], errors="coerce")
     out["peak_dB"] = pd.to_numeric(out["peak_dB"], errors="coerce")
     out["utt_count"] = pd.to_numeric(out["utt_count"], errors="coerce")
-    out["utt_length"] = out["utt_length"].apply(_normalize_child_utt_len)
+    out["utt_length"] = out["utt_length"].apply(_normalize_utt_len)
     return out.drop_duplicates(subset=["child_id", "timepoint", "clip_basename"], keep="first")
 
 
@@ -705,7 +716,7 @@ def main():
         emb_stack = np.concatenate([emb_stack, append_emb], axis=0)
         print(f"Resample round {round_idx + 1}: added {len(append_meta)} clips with valid f0.")
 
-    seg_meta = load_segment_metadata_features(diarized_clips_dir)
+    seg_meta = load_segment_metadata_features(diarized_clips_dir, args.source)
     if not seg_meta.empty:
         meta_df = meta_df.merge(
             seg_meta,
