@@ -111,7 +111,7 @@ MODEL_COMPARISONS = {
             "mean_peak_dB_z",
             "mean_utt_count_z",
             "mean_utt_length_z",
-            "mean_child_norm_z",
+            "mean_distance_z",
         ],
         "formula2_terms": [
             "hearing_age_z",
@@ -121,10 +121,10 @@ MODEL_COMPARISONS = {
             "mean_peak_dB_z",
             "mean_utt_count_z",
             "mean_utt_length_z",
-            "mean_child_norm_z",
             "mean_distance_z",
+            "mean_child_norm_z",
         ],
-        "added_predictor": "mean_distance_z",
+        "added_predictor": "mean_child_norm_z",
     },
 }
 

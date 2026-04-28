@@ -56,10 +56,10 @@ COMPARISON_CONFIG = {
         "predictor_label": "Mean child norm",
     },
     "distance_childnorm": {
-        "predictor_beta_stat": "beta_mean_distance_z",
-        "predictor_p_stat": "p_mean_distance_z",
-        "predictor_pct_var_stat": "pct_var_explained_mean_distance_z",
-        "predictor_label": "Mean distance",
+        "predictor_beta_stat": "beta_mean_child_norm_z",
+        "predictor_p_stat": "p_mean_child_norm_z",
+        "predictor_pct_var_stat": "pct_var_explained_mean_child_norm_z",
+        "predictor_label": "Mean child norm",
     },
 }
 
