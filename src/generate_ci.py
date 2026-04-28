@@ -8,7 +8,7 @@ Exp 1: Aggregate to timepoint level (mean_distance + mean speech-feature covaria
   mean_peak_dB, mean_utt_count, mean_utt_length, mean_distance (z-scored).
   Model 1: mcdi_raw_wp_z ~ hearing_age_z + speech covariates
   Model 2: mcdi_raw_wp_z ~ hearing_age_z + speech covariates + mean_distance_z
-
+ 
 LR test and plots.
 """
 
