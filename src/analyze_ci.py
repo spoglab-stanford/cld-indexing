@@ -5,8 +5,9 @@ Analyze dist_CI outputs produced by `generate_ci.py`.
 Current dist_CI layout (generate_ci.py):
   data/created/dist_CI/{metric}_k{k}_n{n_bootstrap}_fan{fan_per_tp}_seed{seed}/
     contam{pct}pct/
-      {outcome}_{metric}_samples.csv
-      {outcome}_{metric}_dist_per_tp.csv  # mean distance per (child_id, timepoint) for metric_model_fits
+      {comparison}/
+        {outcome}_{metric}_samples.csv
+        {outcome}_{metric}_predictor_per_tp.csv  # mean predictor per (child_id, timepoint) for metric_model_fits
 
 This script:
 1) Aggregates per-outcome `*_samples.csv` bootstrap draws into `ci_stats.csv`
@@ -41,6 +42,26 @@ OUTCOME_DISPLAY = {
     "gfta_standard": "GFTA-2 (z)",
 }
 OUTCOME_COL_ORDER = OUTCOMES
+COMPARISON_CONFIG = {
+    "distance": {
+        "predictor_beta_stat": "beta_mean_distance_z",
+        "predictor_p_stat": "p_mean_distance_z",
+        "predictor_pct_var_stat": "pct_var_explained_mean_distance_z",
+        "predictor_label": "Mean distance",
+    },
+    "childnorm": {
+        "predictor_beta_stat": "beta_mean_child_norm_z",
+        "predictor_p_stat": "p_mean_child_norm_z",
+        "predictor_pct_var_stat": "pct_var_explained_mean_child_norm_z",
+        "predictor_label": "Mean child norm",
+    },
+    "distance_childnorm": {
+        "predictor_beta_stat": "beta_mean_distance_z",
+        "predictor_p_stat": "p_mean_distance_z",
+        "predictor_pct_var_stat": "pct_var_explained_mean_distance_z",
+        "predictor_label": "Mean distance",
+    },
+}
 
 # Match the visual style used in metric_model_fits.png
 PANEL_COLORS = ["#4c72b0", "#dd8452", "#55a868", "#c44e52", "#8172b3"]
@@ -73,6 +94,7 @@ TABLE_SECTIONS = [
         ("pct_var_explained_mean_utt_count_z", "Mean utt count (%)"),
         ("pct_var_explained_mean_utt_length_z", "Mean utt length (%)"),
         ("pct_var_explained_mean_distance_z", "Mean distance (%)"),
+        ("pct_var_explained_mean_child_norm_z", "Mean child norm (%)"),
     ]),
 ]
 
@@ -89,6 +111,7 @@ METRIC_STATS = [
     ("delta_aic", "Delta AIC"),
     ("LR", "LLR"),
     ("p_lr", "LR test p"),
+    ("beta_mean_child_norm_z", "Mean child norm (β)"),
     ("pct_var_explained_hearing_age_z", "Hearing age % variance explained"),
     ("pct_var_explained_mean_mean_f0_z", "Mean mean F0 % variance explained"),
     ("pct_var_explained_mean_vocalization_length_z", "Mean vocalization length % variance explained"),
@@ -97,6 +120,7 @@ METRIC_STATS = [
     ("pct_var_explained_mean_utt_count_z", "Mean utt count % variance explained"),
     ("pct_var_explained_mean_utt_length_z", "Mean utt length % variance explained"),
     ("pct_var_explained_mean_distance_z", "Mean distance % variance explained"),
+    ("pct_var_explained_mean_child_norm_z", "Mean child norm % variance explained"),
 ]
 
 EXPERIMENT_DIR_PATTERN = re.compile(
@@ -303,27 +327,31 @@ def run_agg_stats(dist_ci: Path) -> None:
             continue
 
         for contam_dir in contam_dirs:
-            df_long = collect_outcome_summaries(contam_dir)
-            if df_long.empty:
-                print(f"[{exp_dir.name}/{contam_dir.name}] No *_samples.csv files found, skipping.")
-                continue
+            for comparison in COMPARISON_CONFIG:
+                comp_dir = contam_dir / comparison
+                if not comp_dir.is_dir():
+                    continue
+                df_long = collect_outcome_summaries(comp_dir)
+                if df_long.empty:
+                    print(f"[{exp_dir.name}/{contam_dir.name}/{comparison}] No *_samples.csv files found, skipping.")
+                    continue
 
-            # Keep only known outcomes if present; allow partial output folders.
-            df_long = df_long.loc[df_long["outcome"].isin(OUTCOMES)].copy()
-            if df_long.empty:
-                print(f"[{exp_dir.name}/{contam_dir.name}] No recognized outcomes found, skipping.")
-                continue
+                # Keep only known outcomes if present; allow partial output folders.
+                df_long = df_long.loc[df_long["outcome"].isin(OUTCOMES)].copy()
+                if df_long.empty:
+                    print(f"[{exp_dir.name}/{contam_dir.name}/{comparison}] No recognized outcomes found, skipping.")
+                    continue
 
-            out = df_long.rename(columns={"outcome": "outcome"}).copy()
-            out["experiment"] = metric
-            # match expected columns downstream
-            out = out.rename(columns={"stat": "stat"})
-            cols = ["experiment", "outcome", "stat", "mean", "ci_lo", "ci_hi"]
-            out = out[cols]
+                out = df_long.rename(columns={"outcome": "outcome"}).copy()
+                out["experiment"] = metric
+                # match expected columns downstream
+                out = out.rename(columns={"stat": "stat"})
+                cols = ["experiment", "outcome", "stat", "mean", "ci_lo", "ci_hi"]
+                out = out[cols]
 
-            print(f"[{exp_dir.name}/{contam_dir.name}] Aggregating {len(out)} rows...")
-            _write_agg_for_folder(contam_dir, out)
-            n_written += 1
+                print(f"[{exp_dir.name}/{contam_dir.name}/{comparison}] Aggregating {len(out)} rows...")
+                _write_agg_for_folder(comp_dir, out)
+                n_written += 1
 
     if n_written == 0:
         print(f"No generate_ci.py-style experiment folders found under {dist_ci}")
@@ -348,8 +376,8 @@ def find_contam_folders(dist_ci: Path, seed: int, metric: str) -> list[tuple[Pat
     return []
 
 
-def find_contam_folders_v2(experiment_dir: Path) -> list[tuple[Path, float]]:
-    """Return [(contam_folder, contam_pct), ...] for a generate_ci.py experiment dir."""
+def find_contam_folders_v2(experiment_dir: Path, comparison: str) -> list[tuple[Path, float]]:
+    """Return [(comparison_folder, contam_pct), ...] for a generate_ci.py experiment dir."""
     out: list[tuple[Path, float]] = []
     for d in experiment_dir.iterdir():
         if not d.is_dir():
@@ -357,10 +385,11 @@ def find_contam_folders_v2(experiment_dir: Path) -> list[tuple[Path, float]]:
         pct = parse_contam_dir_name(d.name)
         if pct is None:
             continue
-        csv_path = d / "ci_stats.csv"
+        comp_dir = d / comparison
+        csv_path = comp_dir / "ci_stats.csv"
         if not csv_path.is_file():
             continue
-        out.append((d, pct))
+        out.append((comp_dir, pct))
     out.sort(key=lambda x: x[1])
     return out
 
@@ -372,9 +401,9 @@ def load_sweep_data(dist_ci: Path, seed: int, metric: str) -> pd.DataFrame:
     return pd.DataFrame()
 
 
-def load_sweep_data_v2(experiment_dir: Path) -> pd.DataFrame:
+def load_sweep_data_v2(experiment_dir: Path, comparison: str) -> pd.DataFrame:
     """Load combined DataFrame: contam_pct, outcome, stat, mean, ci_lo, ci_hi from one experiment dir."""
-    folders = find_contam_folders_v2(experiment_dir)
+    folders = find_contam_folders_v2(experiment_dir, comparison=comparison)
     if not folders:
         return pd.DataFrame()
     rows = []
@@ -386,9 +415,9 @@ def load_sweep_data_v2(experiment_dir: Path) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
-def _load_ci_agg_beta_and_intercept(contam_dir: Path) -> dict[str, dict]:
+def _load_ci_agg_beta_and_intercept(contam_dir: Path, predictor_beta_stat: str) -> dict[str, dict]:
     """
-    Load beta_mean_distance_z and Intercept (mean, ci_lo, ci_hi) per outcome from ci_stats.csv.
+    Load predictor beta and Intercept (mean, ci_lo, ci_hi) per outcome from ci_stats.csv.
     Returns dict outcome -> {"beta_mean","beta_ci_lo","beta_ci_hi","intercept_mean","intercept_ci_lo","intercept_ci_hi"}.
     """
     csv_path = contam_dir / "ci_stats.csv"
@@ -398,7 +427,7 @@ def _load_ci_agg_beta_and_intercept(contam_dir: Path) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for oc in df["outcome"].dropna().unique():
         sub = df[df["outcome"] == oc]
-        beta_row = sub[sub["stat"] == "beta_mean_distance_z"]
+        beta_row = sub[sub["stat"] == predictor_beta_stat]
         intercept_row = sub[sub["stat"] == "Intercept"]
         if beta_row.empty:
             continue
@@ -424,36 +453,41 @@ def _load_ci_agg_beta_and_intercept(contam_dir: Path) -> dict[str, dict]:
     return out
 
 
-def _load_bootstrap_samples(contam_dir: Path, outcome: str, metric: str) -> pd.DataFrame | None:
-    """Load `{outcome}_{metric}_samples.csv` and return columns Intercept and beta_mean_distance_z."""
+def _load_bootstrap_samples(
+    contam_dir: Path,
+    outcome: str,
+    metric: str,
+    predictor_beta_stat: str,
+) -> pd.DataFrame | None:
+    """Load `{outcome}_{metric}_samples.csv` and return columns Intercept and predictor beta stat."""
     path = contam_dir / f"{outcome}_{metric}_samples.csv"
     if not path.is_file():
         return None
     df = pd.read_csv(path)
-    if "Intercept" not in df.columns or "beta_mean_distance_z" not in df.columns:
+    if "Intercept" not in df.columns or predictor_beta_stat not in df.columns:
         return None
-    return df[["Intercept", "beta_mean_distance_z"]].dropna(how="all")
+    return df[["Intercept", predictor_beta_stat]].dropna(how="all")
 
 
-def _load_avg_distance_per_timepoint(contam_dir: Path, outcome: str, metric: str) -> pd.DataFrame | None:
+def _load_avg_predictor_per_timepoint(contam_dir: Path, outcome: str, metric: str) -> pd.DataFrame | None:
     """
-    Load `{outcome}_{metric}_dist_per_tp.csv` and return one row per (child_id,timepoint) with avg_distance.
+    Load `{outcome}_{metric}_predictor_per_tp.csv` and return one row per (child_id,timepoint) with predictor_value.
     """
-    path = contam_dir / f"{outcome}_{metric}_dist_per_tp.csv"
+    path = contam_dir / f"{outcome}_{metric}_predictor_per_tp.csv"
     if not path.is_file():
         return None
     df = pd.read_csv(path)
-    needed = {"mean_distance", "child_id", "timepoint"}
+    needed = {"predictor_value", "child_id", "timepoint"}
     if not needed.issubset(df.columns):
         return None
-    agg = df.groupby(["child_id", "timepoint"], as_index=False)["mean_distance"].mean()
-    agg = agg.rename(columns={"mean_distance": "avg_distance"})
+    agg = df.groupby(["child_id", "timepoint"], as_index=False)["predictor_value"].mean()
     return agg
 
 
 def plot_metric_model_fits(
     contam_dir: Path,
     metric: str,
+    comparison: str,
     meta: pd.DataFrame,
     out_path: Path | None = None,
 ) -> Path:
@@ -463,7 +497,10 @@ def plot_metric_model_fits(
     Each point = avg distance per (child_id,timepoint) (mean over bootstrap replicates).
     Line = Intercept_mean + beta_mean*x; band = pointwise 95% bootstrap CI from samples.
     """
-    stats_by_outcome = _load_ci_agg_beta_and_intercept(contam_dir)
+    cfg = COMPARISON_CONFIG[comparison]
+    predictor_beta_stat = cfg["predictor_beta_stat"]
+    predictor_label = cfg["predictor_label"]
+    stats_by_outcome = _load_ci_agg_beta_and_intercept(contam_dir, predictor_beta_stat=predictor_beta_stat)
     if not stats_by_outcome:
         # No aggregation present; treat as "skip" rather than hard error.
         raise FileNotFoundError(f"Missing {contam_dir / 'ci_stats.csv'}")
@@ -479,15 +516,17 @@ def plot_metric_model_fits(
         st = stats_by_outcome.get(outcome, {})
         beta_mean = st.get("beta_mean", np.nan)
         intercept_mean = st.get("intercept_mean", np.nan)
-        bs_df = _load_bootstrap_samples(contam_dir, outcome, metric)
-        df_dist = _load_avg_distance_per_timepoint(contam_dir, outcome, metric)
+        bs_df = _load_bootstrap_samples(
+            contam_dir, outcome, metric, predictor_beta_stat=predictor_beta_stat
+        )
+        df_dist = _load_avg_predictor_per_timepoint(contam_dir, outcome, metric)
 
         if not (np.isfinite(beta_mean) and np.isfinite(intercept_mean) and bs_df is not None and df_dist is not None and not df_dist.empty and len(bs_df) > 0):
             ax.set_title(f"{y_label} (missing)", fontsize=14, fontweight="bold")
             ax.axis("off")
             continue
 
-        df_dist = _load_avg_distance_per_timepoint(contam_dir, outcome, metric)
+        df_dist = _load_avg_predictor_per_timepoint(contam_dir, outcome, metric)
         assert df_dist is not None and not df_dist.empty
 
         # Merge with metadata for outcome value and hearing_age (for ordering)
@@ -503,18 +542,18 @@ def plot_metric_model_fits(
             ax.set_title(f"{y_label} (no data)")
             continue
 
-        df["distance_z"] = zscore(df["avg_distance"])
+        df["predictor_z"] = zscore(df["predictor_value"])
         # All outcomes are plotted on z-scales (including hearing age).
         df["y_plot"] = zscore(df["y_raw"])
         if "hearing_age" not in df.columns:
             df["hearing_age"] = df["y_raw"]
 
-        x_min, x_max = float(df["distance_z"].min()), float(df["distance_z"].max())
+        x_min, x_max = float(df["predictor_z"].min()), float(df["predictor_z"].max())
         x_line = np.linspace(x_min, x_max, 100)
 
         assert bs_df is not None
         inter = bs_df["Intercept"].to_numpy()
-        beta = bs_df["beta_mean_distance_z"].to_numpy()
+        beta = bs_df[predictor_beta_stat].to_numpy()
         fitted = inter[:, np.newaxis] + beta[:, np.newaxis] * x_line[np.newaxis, :]
         y_lo = np.nanpercentile(fitted, 2.5, axis=0)
         y_hi = np.nanpercentile(fitted, 97.5, axis=0)
@@ -543,7 +582,7 @@ def plot_metric_model_fits(
             mask = df["tp_ordinal"] == ord_val
             m = TP_MARKERS[int(ord_val) % len(TP_MARKERS)]
             ax.scatter(
-                df.loc[mask, "distance_z"],
+                df.loc[mask, "predictor_z"],
                 df.loc[mask, "y_plot"],
                 alpha=0.7,
                 c=panel_color,
@@ -560,7 +599,7 @@ def plot_metric_model_fits(
                 sub = df[df["child_id"] == cid].sort_values("hearing_age")
                 if len(sub) >= 2:
                     ax.plot(
-                        sub["distance_z"].values,
+                        sub["predictor_z"].values,
                         sub["y_plot"].values,
                         color=panel_color,
                         alpha=0.35,
@@ -568,7 +607,7 @@ def plot_metric_model_fits(
                         linewidth=1.5,
                     )
 
-        ax.set_xlabel("Mean distance (z)" if panel_idx == 2 else "", fontsize=22, fontweight="bold")
+        ax.set_xlabel(f"{predictor_label} (z)" if panel_idx == 2 else "", fontsize=22, fontweight="bold")
         ax.set_ylabel(y_label if outcome == "hearing_age" else f"{y_label} (z)", fontsize=22, fontweight="bold")
         ax.tick_params(axis="both", labelsize=18)
         for label in ax.get_xticklabels() + ax.get_yticklabels():
@@ -588,7 +627,7 @@ def plot_metric_model_fits(
         fig.savefig(out_path, dpi=150)
         # Remove dist_per_tp CSVs used only to build this plot (do not persist them).
         for outcome in OUTCOMES:
-            p = contam_dir / f"{outcome}_{metric}_dist_per_tp.csv"
+            p = contam_dir / f"{outcome}_{metric}_predictor_per_tp.csv"
             if p.is_file():
                 p.unlink()
     plt.close(fig)
@@ -661,34 +700,41 @@ def _run_contam_sweep_for_experiment(
     seed = info["seed"]
     metric = info["metric"]
 
-    out_dir = experiment_dir / "contam_summary"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    full_df = load_sweep_data_v2(experiment_dir)
-    if full_df.empty:
-        raise SystemExit(f"No contam folders with ci_stats.csv found under {experiment_dir}")
-
-    plot_df = build_plot_csv(full_df, seed, metric)
-    csv_path = out_dir / "contam_sweep_data.csv"
-    plot_df.to_csv(csv_path, index=False)
-    print(f"Wrote {csv_path} ({len(plot_df)} rows)")
-
-    for stat, fig_title in METRIC_STATS:
-        safe_name = re.sub(r"[^\w\-]", "_", stat)
-        plot_one_metric(full_df, stat, fig_title, out_dir / f"{safe_name}.png", has_ci=True)
-        print(f"  Saved {safe_name}.png")
-
-    # Model fit panels: generate for every contamination level available; skip missing artifacts per-outcome.
     meta = load_processed_metadata(PROCESSED_METADATA_PATH)
-    for contam_dir, pct in find_contam_folders_v2(experiment_dir):
-        try:
-            out_path = plot_metric_model_fits(contam_dir, metric=metric, meta=meta)
-            print(f"  Saved {out_path.name} in {contam_dir.name}")
-        except FileNotFoundError:
-            # Missing ci_stats.csv / samples / dist_per_tp (or similar) - skip silently to keep batch runs going.
+    for comparison in COMPARISON_CONFIG:
+        out_dir = experiment_dir / "contam_summary" / comparison
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        full_df = load_sweep_data_v2(experiment_dir, comparison=comparison)
+        if full_df.empty:
+            print(f"[{comparison}] No contam folders with ci_stats.csv found under {experiment_dir}")
             continue
 
-    print(f"Done. Outputs in {out_dir}")
+        plot_df = build_plot_csv(full_df, seed, metric)
+        csv_path = out_dir / "contam_sweep_data.csv"
+        plot_df.to_csv(csv_path, index=False)
+        print(f"[{comparison}] Wrote {csv_path} ({len(plot_df)} rows)")
+
+        for stat, fig_title in METRIC_STATS:
+            safe_name = re.sub(r"[^\w\-]", "_", stat)
+            plot_one_metric(full_df, stat, fig_title, out_dir / f"{safe_name}.png", has_ci=True)
+            print(f"  [{comparison}] Saved {safe_name}.png")
+
+        # Model fit panels: generate for every contamination level available; skip missing artifacts per-outcome.
+        for contam_dir, _pct in find_contam_folders_v2(experiment_dir, comparison=comparison):
+            try:
+                out_path = plot_metric_model_fits(
+                    contam_dir,
+                    metric=metric,
+                    comparison=comparison,
+                    meta=meta,
+                )
+                print(f"  [{comparison}] Saved {out_path.name} in {contam_dir.parent.name}/{contam_dir.name}")
+            except FileNotFoundError:
+                # Missing ci_stats.csv / samples / predictor_per_tp (or similar) - skip silently to keep batch runs going.
+                continue
+
+    print(f"Done. Outputs in {experiment_dir / 'contam_summary'}")
 
 
 def run_contam_sweep(dist_ci: Path, seed: int, metric: str) -> None:
