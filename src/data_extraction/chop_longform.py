@@ -17,56 +17,24 @@ def extract_time(text):
     return float(text[2:-1])
 
 
-def find_segments(its_file, timepoint, child_id, spkr_tag, rng):
+def find_segments(its_file, timepoint, child_id, spkr_tag):
     """Parse ITS and return segment dicts for the given spkr tag."""
     out = []
     try:
         doc = etree.parse(its_file)
         its_name = os.path.basename(its_file).replace('.its', '')
-        chn_utt_pool = []
-        if spkr_tag == 'CXN':
-            # Build a joint (utt_count, utt_len) pool from CHN segments in this recording only.
-            for seg in doc.iter('Segment'):
-                if seg.attrib.get('spkr') != 'CHN':
-                    continue
-                cnt = seg.attrib.get('childUttCnt')
-                utt_len = seg.attrib.get('childUttLen')
-                if cnt is None or utt_len is None:
-                    continue
-                if str(cnt).strip() == '' or str(utt_len).strip() == '':
-                    continue
-                chn_utt_pool.append((cnt, utt_len))
         for seg_id, seg in enumerate(doc.iter('Segment')):
             if seg.attrib['spkr'] != spkr_tag:
                 continue
             onset = extract_time(seg.attrib['startTime'])
             offset = extract_time(seg.attrib['endTime'])
             wav_name = f"{int(onset)}_{spkr_tag}_{child_id}_{its_name}.wav"
-            child_utt_cnt = seg.attrib.get('childUttCnt')
-            child_utt_len = seg.attrib.get('childUttLen')
-            if spkr_tag == 'FAN':
-                child_utt_cnt = seg.attrib.get('femaleAdultUttCnt')
-                child_utt_len = seg.attrib.get('femaleAdultUttLen')
-            elif spkr_tag == 'MAN':
-                child_utt_cnt = seg.attrib.get('maleAdultUttCnt')
-                child_utt_len = seg.attrib.get('maleAdultUttLen')
-            elif spkr_tag == 'CXN' and chn_utt_pool:
-                sampled_cnt, sampled_len = chn_utt_pool[rng.integers(len(chn_utt_pool))]
-                child_utt_cnt = sampled_cnt
-                child_utt_len = sampled_len
             out.append({
                 'child_id': child_id, 'timepoint': timepoint,
                 'seg_id': seg_id, 'onset': onset, 'offset': offset,
                 'duration': offset - onset,
                 'average_dB': seg.attrib.get('average_dB'),
-                'peak_dB': seg.attrib.get('peak_dB'),
-                'childUttCnt': child_utt_cnt,
-                'childUttLen': child_utt_len,
                 'childCryVfxLen': seg.attrib.get('childCryVfxLen'),
-                'femaleAdultUttCnt': seg.attrib.get('femaleAdultUttCnt'),
-                'femaleAdultUttLen': seg.attrib.get('femaleAdultUttLen'),
-                'maleAdultUttCnt': seg.attrib.get('maleAdultUttCnt'),
-                'maleAdultUttLen': seg.attrib.get('maleAdultUttLen'),
                 'femaleAdultWordCnt': seg.attrib.get('femaleAdultWordCnt'),
                 'femaleAdultNonSpeechLen': seg.attrib.get('femaleAdultNonSpeechLen'),
                 'maleAdultWordCnt': seg.attrib.get('maleAdultWordCnt'),
@@ -110,10 +78,7 @@ def null_entry(child_id, timepoint, wav_filename):
     return {
         'child_id': child_id, 'timepoint': timepoint,
         'seg_id': None, 'onset': None, 'offset': None, 'duration': None,
-        'average_dB': None, 'peak_dB': None, 'childUttCnt': None,
-        'childUttLen': None, 'childCryVfxLen': None, 'its_file_name': None,
-        'femaleAdultUttCnt': None, 'femaleAdultUttLen': None,
-        'maleAdultUttCnt': None, 'maleAdultUttLen': None,
+        'average_dB': None, 'childCryVfxLen': None, 'its_file_name': None,
         'femaleAdultWordCnt': None, 'femaleAdultNonSpeechLen': None,
         'maleAdultWordCnt': None, 'maleAdultNonSpeechLen': None,
         'wav_filename': wav_filename,
@@ -170,7 +135,7 @@ def process_source(input_root, output_root, spkr_tag, filter_child, filter_tp,
                 its_path = os.path.join(tp_path, wav_file.replace('.wav', '.its'))
                 wav_path = os.path.join(tp_path, wav_file)
                 if os.path.exists(its_path):
-                    tp_segments.extend(find_segments(its_path, tp, child_id, spkr_tag, rng))
+                    tp_segments.extend(find_segments(its_path, tp, child_id, spkr_tag))
                 else:
                     print(f"ITS missing for {wav_path}, adding null entry.")
                     all_segments.append(null_entry(child_id, tp, os.path.join(tp, wav_file)))

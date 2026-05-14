@@ -5,7 +5,7 @@ Compute distances from CHN speech embeddings to FAN centroid.
 Exp 1: Aggregate to timepoint level (mean_distance + mean speech-feature covariates per child_id+timepoint).
   Dependent variable: mcdi_raw_wp (from metadata), z-scored.
   Predictors: hearing_age, mean_mean_f0, mean_vocalization_length, mean_mean_dB,
-  mean_peak_dB, mean_utt_count, mean_utt_length, mean_distance (z-scored).
+  mean_distance (z-scored).
   Model 1: mcdi_raw_wp_z ~ hearing_age_z + speech covariates
   Model 2: mcdi_raw_wp_z ~ hearing_age_z + speech covariates + mean_distance_z
   Model 3: mcdi_raw_wp_z ~ hearing_age_z + speech covariates + mean_child_norm_z (child-level normalization)
@@ -53,9 +53,6 @@ SPEECH_FEATURES = [
     "mean_f0",
     "vocalization_length",
     "mean_dB",
-    "peak_dB",
-    "utt_count",
-    "utt_length",
 ]
 MODEL_COMPARISONS = {
     "distance": {
@@ -64,18 +61,12 @@ MODEL_COMPARISONS = {
             "mean_mean_f0_z",
             "mean_vocalization_length_z",
             "mean_mean_dB_z",
-            "mean_peak_dB_z",
-            "mean_utt_count_z",
-            "mean_utt_length_z",
         ],
         "formula2_terms": [
             "hearing_age_z",
             "mean_mean_f0_z",
             "mean_vocalization_length_z",
             "mean_mean_dB_z",
-            "mean_peak_dB_z",
-            "mean_utt_count_z",
-            "mean_utt_length_z",
             "mean_distance_z",
         ],
         "added_predictor": "mean_distance_z",
@@ -86,18 +77,12 @@ MODEL_COMPARISONS = {
             "mean_mean_f0_z",
             "mean_vocalization_length_z",
             "mean_mean_dB_z",
-            "mean_peak_dB_z",
-            "mean_utt_count_z",
-            "mean_utt_length_z",
         ],
         "formula2_terms": [
             "hearing_age_z",
             "mean_mean_f0_z",
             "mean_vocalization_length_z",
             "mean_mean_dB_z",
-            "mean_peak_dB_z",
-            "mean_utt_count_z",
-            "mean_utt_length_z",
             "mean_child_norm_z",
         ],
         "added_predictor": "mean_child_norm_z",
@@ -108,9 +93,6 @@ MODEL_COMPARISONS = {
             "mean_mean_f0_z",
             "mean_vocalization_length_z",
             "mean_mean_dB_z",
-            "mean_peak_dB_z",
-            "mean_utt_count_z",
-            "mean_utt_length_z",
             "mean_distance_z",
         ],
         "formula2_terms": [
@@ -118,9 +100,6 @@ MODEL_COMPARISONS = {
             "mean_mean_f0_z",
             "mean_vocalization_length_z",
             "mean_mean_dB_z",
-            "mean_peak_dB_z",
-            "mean_utt_count_z",
-            "mean_utt_length_z",
             "mean_distance_z",
             "mean_child_norm_z",
         ],
@@ -300,9 +279,6 @@ def aggregate_to_timepoint(df: pd.DataFrame) -> pd.DataFrame:
         mean_mean_f0=("mean_f0", "mean"),
         mean_vocalization_length=("vocalization_length", "mean"),
         mean_mean_dB=("mean_dB", "mean"),
-        mean_peak_dB=("peak_dB", "mean"),
-        mean_utt_count=("utt_count", "mean"),
-        mean_utt_length=("utt_length", "mean"),
         mean_distance=("distance", "mean"),
         mean_child_norm=("child_norm", "mean"),
     )
@@ -482,9 +458,6 @@ def _fit_models_hearing_age_and_extract_stats(
     df["mean_mean_f0_z"] = zscore(df["mean_mean_f0"])
     df["mean_vocalization_length_z"] = zscore(df["mean_vocalization_length"])
     df["mean_mean_dB_z"] = zscore(df["mean_mean_dB"])
-    df["mean_peak_dB_z"] = zscore(df["mean_peak_dB"])
-    df["mean_utt_count_z"] = zscore(df["mean_utt_count"])
-    df["mean_utt_length_z"] = zscore(df["mean_utt_length"])
     df["mean_distance_z"] = zscore(df["mean_distance"])
     df["mean_child_norm_z"] = zscore(df["mean_child_norm"])
 
@@ -519,9 +492,6 @@ def _fit_models_hearing_age_and_extract_stats(
         "beta_mean_mean_f0_z": r2.params.get("mean_mean_f0_z", np.nan),
         "beta_mean_vocalization_length_z": r2.params.get("mean_vocalization_length_z", np.nan),
         "beta_mean_mean_dB_z": r2.params.get("mean_mean_dB_z", np.nan),
-        "beta_mean_peak_dB_z": r2.params.get("mean_peak_dB_z", np.nan),
-        "beta_mean_utt_count_z": r2.params.get("mean_utt_count_z", np.nan),
-        "beta_mean_utt_length_z": r2.params.get("mean_utt_length_z", np.nan),
         "delta_aic": delta_aic,
         "delta_bic": delta_bic,
         "AIC_model1": r1.aic,
@@ -537,16 +507,10 @@ def _fit_models_hearing_age_and_extract_stats(
         "p_mean_mean_f0_z": r2.pvalues.get("mean_mean_f0_z", np.nan),
         "p_mean_vocalization_length_z": r2.pvalues.get("mean_vocalization_length_z", np.nan),
         "p_mean_mean_dB_z": r2.pvalues.get("mean_mean_dB_z", np.nan),
-        "p_mean_peak_dB_z": r2.pvalues.get("mean_peak_dB_z", np.nan),
-        "p_mean_utt_count_z": r2.pvalues.get("mean_utt_count_z", np.nan),
-        "p_mean_utt_length_z": r2.pvalues.get("mean_utt_length_z", np.nan),
         "pct_var_explained_hearing_age_z": np.nan,
         "pct_var_explained_mean_mean_f0_z": var_explained.get("mean_mean_f0_z", np.nan),
         "pct_var_explained_mean_vocalization_length_z": var_explained.get("mean_vocalization_length_z", np.nan),
         "pct_var_explained_mean_mean_dB_z": var_explained.get("mean_mean_dB_z", np.nan),
-        "pct_var_explained_mean_peak_dB_z": var_explained.get("mean_peak_dB_z", np.nan),
-        "pct_var_explained_mean_utt_count_z": var_explained.get("mean_utt_count_z", np.nan),
-        "pct_var_explained_mean_utt_length_z": var_explained.get("mean_utt_length_z", np.nan),
         "pct_var_explained_mean_distance_z": var_explained.get("mean_distance_z", np.nan),
         "pct_var_explained_mean_child_norm_z": var_explained.get("mean_child_norm_z", np.nan),
     }
@@ -588,9 +552,6 @@ def _fit_models_and_extract_stats(
     df["mean_mean_f0_z"] = zscore(df["mean_mean_f0"])
     df["mean_vocalization_length_z"] = zscore(df["mean_vocalization_length"])
     df["mean_mean_dB_z"] = zscore(df["mean_mean_dB"])
-    df["mean_peak_dB_z"] = zscore(df["mean_peak_dB"])
-    df["mean_utt_count_z"] = zscore(df["mean_utt_count"])
-    df["mean_utt_length_z"] = zscore(df["mean_utt_length"])
     df["mean_distance_z"] = zscore(df["mean_distance"])
 
     df["mean_child_norm_z"] = zscore(df["mean_child_norm"])
@@ -629,9 +590,6 @@ def _fit_models_and_extract_stats(
         "beta_mean_mean_f0_z": r2.params.get("mean_mean_f0_z", np.nan),
         "beta_mean_vocalization_length_z": r2.params.get("mean_vocalization_length_z", np.nan),
         "beta_mean_mean_dB_z": r2.params.get("mean_mean_dB_z", np.nan),
-        "beta_mean_peak_dB_z": r2.params.get("mean_peak_dB_z", np.nan),
-        "beta_mean_utt_count_z": r2.params.get("mean_utt_count_z", np.nan),
-        "beta_mean_utt_length_z": r2.params.get("mean_utt_length_z", np.nan),
         "delta_aic": delta_aic,
         "delta_bic": delta_bic,
         "AIC_model1": r1.aic,
@@ -648,9 +606,6 @@ def _fit_models_and_extract_stats(
     out["p_mean_mean_f0_z"] = r2.pvalues.get("mean_mean_f0_z", np.nan)
     out["p_mean_vocalization_length_z"] = r2.pvalues.get("mean_vocalization_length_z", np.nan)
     out["p_mean_mean_dB_z"] = r2.pvalues.get("mean_mean_dB_z", np.nan)
-    out["p_mean_peak_dB_z"] = r2.pvalues.get("mean_peak_dB_z", np.nan)
-    out["p_mean_utt_count_z"] = r2.pvalues.get("mean_utt_count_z", np.nan)
-    out["p_mean_utt_length_z"] = r2.pvalues.get("mean_utt_length_z", np.nan)
 
     # Incremental marginal R² (drop-one): % variance explained by each predictor in Model 2 (bootstrap CI)
     var_explained = _pct_variance_explained(df, dv_z_col, formula2_terms, r2, use_mixed)
@@ -658,9 +613,6 @@ def _fit_models_and_extract_stats(
     out["pct_var_explained_mean_mean_f0_z"] = var_explained.get("mean_mean_f0_z", np.nan)
     out["pct_var_explained_mean_vocalization_length_z"] = var_explained.get("mean_vocalization_length_z", np.nan)
     out["pct_var_explained_mean_mean_dB_z"] = var_explained.get("mean_mean_dB_z", np.nan)
-    out["pct_var_explained_mean_peak_dB_z"] = var_explained.get("mean_peak_dB_z", np.nan)
-    out["pct_var_explained_mean_utt_count_z"] = var_explained.get("mean_utt_count_z", np.nan)
-    out["pct_var_explained_mean_utt_length_z"] = var_explained.get("mean_utt_length_z", np.nan)
     out["pct_var_explained_mean_distance_z"] = var_explained.get("mean_distance_z", np.nan)
     out["pct_var_explained_mean_child_norm_z"] = var_explained.get("mean_child_norm_z", np.nan)
     return out
@@ -699,9 +651,6 @@ def _run_bootstrap_experiment(
         "beta_mean_mean_f0_z",
         "beta_mean_vocalization_length_z",
         "beta_mean_mean_dB_z",
-        "beta_mean_peak_dB_z",
-        "beta_mean_utt_count_z",
-        "beta_mean_utt_length_z",
         "delta_aic",
         "delta_bic",
         "AIC_model1",
@@ -717,16 +666,10 @@ def _run_bootstrap_experiment(
         "p_mean_mean_f0_z",
         "p_mean_vocalization_length_z",
         "p_mean_mean_dB_z",
-        "p_mean_peak_dB_z",
-        "p_mean_utt_count_z",
-        "p_mean_utt_length_z",
         "pct_var_explained_hearing_age_z",
         "pct_var_explained_mean_mean_f0_z",
         "pct_var_explained_mean_vocalization_length_z",
         "pct_var_explained_mean_mean_dB_z",
-        "pct_var_explained_mean_peak_dB_z",
-        "pct_var_explained_mean_utt_count_z",
-        "pct_var_explained_mean_utt_length_z",
         "pct_var_explained_mean_distance_z",
         "pct_var_explained_mean_child_norm_z",
     ]
@@ -755,9 +698,6 @@ def _run_bootstrap_experiment(
                     "mean_mean_f0",
                     "mean_vocalization_length",
                     "mean_mean_dB",
-                    "mean_peak_dB",
-                    "mean_utt_count",
-                    "mean_utt_length",
                     "mean_distance",
                     "mean_child_norm",
                 ]
@@ -779,9 +719,6 @@ def _run_bootstrap_experiment(
                     "mean_mean_f0",
                     "mean_vocalization_length",
                     "mean_mean_dB",
-                    "mean_peak_dB",
-                    "mean_utt_count",
-                    "mean_utt_length",
                     "mean_distance",
                     "mean_child_norm",
                 ]
