@@ -49,18 +49,6 @@ COMPARISON_CONFIG = {
         "predictor_pct_var_stat": "pct_var_explained_mean_distance_z",
         "predictor_label": "Mean distance",
     },
-    "childnorm": {
-        "predictor_beta_stat": "beta_mean_child_norm_z",
-        "predictor_p_stat": "p_mean_child_norm_z",
-        "predictor_pct_var_stat": "pct_var_explained_mean_child_norm_z",
-        "predictor_label": "Mean child norm",
-    },
-    "distance_childnorm": {
-        "predictor_beta_stat": "beta_mean_child_norm_z",
-        "predictor_p_stat": "p_mean_child_norm_z",
-        "predictor_pct_var_stat": "pct_var_explained_mean_child_norm_z",
-        "predictor_label": "Mean child norm",
-    },
 }
 
 # Match the visual style used in metric_model_fits.png
@@ -88,7 +76,6 @@ TABLE_SECTIONS = [
         ("pct_var_explained_mean_vocalization_length_z", "Mean vocalization length (%)"),
         ("pct_var_explained_mean_mean_dB_z", "Mean dB (%)"),
         ("pct_var_explained_mean_distance_z", "Mean distance (%)"),
-        ("pct_var_explained_mean_child_norm_z", "Mean child norm (%)"),
     ]),
 ]
 
@@ -102,13 +89,11 @@ METRIC_STATS = [
     ("delta_aic", "Delta AIC"),
     ("LR", "LLR"),
     ("p_lr", "LR test p"),
-    ("beta_mean_child_norm_z", "Mean child norm (β)"),
     ("pct_var_explained_hearing_age_z", "Hearing age % variance explained"),
     ("pct_var_explained_mean_mean_f0_z", "Mean mean F0 % variance explained"),
     ("pct_var_explained_mean_vocalization_length_z", "Mean vocalization length % variance explained"),
     ("pct_var_explained_mean_mean_dB_z", "Mean dB % variance explained"),
     ("pct_var_explained_mean_distance_z", "Mean distance % variance explained"),
-    ("pct_var_explained_mean_child_norm_z", "Mean child norm % variance explained"),
 ]
 
 EXPERIMENT_DIR_PATTERN = re.compile(

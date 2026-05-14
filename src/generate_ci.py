@@ -8,10 +8,7 @@ Exp 1: Aggregate to timepoint level (mean_distance + mean speech-feature covaria
   mean_distance (z-scored).
   Model 1: mcdi_raw_wp_z ~ hearing_age_z + speech covariates
   Model 2: mcdi_raw_wp_z ~ hearing_age_z + speech covariates + mean_distance_z
-  Model 3: mcdi_raw_wp_z ~ hearing_age_z + speech covariates + mean_child_norm_z (child-level normalization)
-  Model 4: mcdi_raw_wp_z ~ hearing_age_z + speech covariates + mean_distance_z + mean_child_norm_z
 
- 
 LR test and plots.
 """
 
@@ -69,41 +66,6 @@ MODEL_COMPARISONS = {
             "mean_mean_dB_z",
             "mean_distance_z",
         ],
-        "added_predictor": "mean_distance_z",
-    },
-    "childnorm": {
-        "formula1_terms": [
-            "hearing_age_z",
-            "mean_mean_f0_z",
-            "mean_vocalization_length_z",
-            "mean_mean_dB_z",
-        ],
-        "formula2_terms": [
-            "hearing_age_z",
-            "mean_mean_f0_z",
-            "mean_vocalization_length_z",
-            "mean_mean_dB_z",
-            "mean_child_norm_z",
-        ],
-        "added_predictor": "mean_child_norm_z",
-    },
-    "distance_childnorm": {
-        "formula1_terms": [
-            "hearing_age_z",
-            "mean_mean_f0_z",
-            "mean_vocalization_length_z",
-            "mean_mean_dB_z",
-            "mean_distance_z",
-        ],
-        "formula2_terms": [
-            "hearing_age_z",
-            "mean_mean_f0_z",
-            "mean_vocalization_length_z",
-            "mean_mean_dB_z",
-            "mean_distance_z",
-            "mean_child_norm_z",
-        ],
-        "added_predictor": "mean_child_norm_z",
     },
 }
 
@@ -177,7 +139,6 @@ def load_chn_data(chn_dir: Path, metric: str, fan_centroid: np.ndarray) -> pd.Da
     embeddings = np.load(embeddings_path, allow_pickle=False)
     idx = df["embedding_row_idx"].values.astype(int)
     embs = embeddings[idx]  # (n_valid, dim)
-    child_norm = np.linalg.norm(embs, axis=1)
 
     if metric in ("euclidean", "l2"):
         dists = np.linalg.norm(embs - fan_centroid, axis=1)
@@ -193,7 +154,6 @@ def load_chn_data(chn_dir: Path, metric: str, fan_centroid: np.ndarray) -> pd.Da
 
     df = df.copy()
     df["distance"] = dists
-    df["child_norm"] = child_norm
     return df
 
 
@@ -239,7 +199,6 @@ def apply_contamination(
     feat_arrays = {
         feat: out[feat].to_numpy(copy=True) for feat in SPEECH_FEATURES
     }
-    child_norm_arr = out["child_norm"].to_numpy(copy=True)
 
     for cls in classes:
         mask = chosen_classes == cls
@@ -254,18 +213,15 @@ def apply_contamination(
         donor_feats = {
             feat: pool[feat].to_numpy()[donor_idx] for feat in SPEECH_FEATURES
         }
-        donor_child_norm = pool["child_norm"].to_numpy()[donor_idx]
 
         target_pos = replace_pos[mask]
         dist_arr[target_pos] = donor_dist
         for feat in SPEECH_FEATURES:
             feat_arrays[feat][target_pos] = donor_feats[feat]
-        child_norm_arr[target_pos] = donor_child_norm
 
     out["distance"] = dist_arr
     for feat in SPEECH_FEATURES:
         out[feat] = feat_arrays[feat]
-    out["child_norm"] = child_norm_arr
     return out
 
 
@@ -280,7 +236,6 @@ def aggregate_to_timepoint(df: pd.DataFrame) -> pd.DataFrame:
         mean_vocalization_length=("vocalization_length", "mean"),
         mean_mean_dB=("mean_dB", "mean"),
         mean_distance=("distance", "mean"),
-        mean_child_norm=("child_norm", "mean"),
     )
     return agg
 
@@ -332,7 +287,6 @@ def load_fan_centroid_and_pool_from_900(
 
     pool_emb_idx = pool_df["embedding_row_idx"].values.astype(int)
     pool_embs = embeddings[pool_emb_idx]
-    pool_child_norm = np.linalg.norm(pool_embs, axis=1)
     if metric in ("euclidean", "l2"):
         dists = np.linalg.norm(pool_embs - centroid, axis=1)
     elif metric == "cosine":
@@ -346,8 +300,7 @@ def load_fan_centroid_and_pool_from_900(
         dists = np.linalg.norm(pool_embs - centroid, axis=1)
     pool_df = pool_df[SPEECH_FEATURES].copy()
     pool_df["distance"] = dists
-    pool_df["child_norm"] = pool_child_norm
-    pool_df = pool_df.dropna(subset=[*SPEECH_FEATURES, "distance", "child_norm"])
+    pool_df = pool_df.dropna(subset=[*SPEECH_FEATURES, "distance"])
     if len(pool_df) > contamination_pool_cap:
         pool_df = pool_df.head(contamination_pool_cap).copy()
     return centroid, pool_df
@@ -376,7 +329,6 @@ def load_contamination_pool(
     embeddings = np.load(embeddings_path, allow_pickle=False)
     idx = df["embedding_row_idx"].values.astype(int)
     embs = embeddings[idx]
-    child_norm = np.linalg.norm(embs, axis=1)
     if metric in ("euclidean", "l2"):
         dists = np.linalg.norm(embs - fan_centroid, axis=1)
     elif metric == "cosine":
@@ -390,8 +342,7 @@ def load_contamination_pool(
         dists = np.linalg.norm(embs - fan_centroid, axis=1)
     out = df[SPEECH_FEATURES].copy()
     out["distance"] = dists
-    out["child_norm"] = child_norm
-    out = out.dropna(subset=[*SPEECH_FEATURES, "distance", "child_norm"])
+    out = out.dropna(subset=[*SPEECH_FEATURES, "distance"])
     if len(out) > contamination_pool_cap:
         out = out.head(contamination_pool_cap).copy()
     return out
@@ -459,7 +410,6 @@ def _fit_models_hearing_age_and_extract_stats(
     df["mean_vocalization_length_z"] = zscore(df["mean_vocalization_length"])
     df["mean_mean_dB_z"] = zscore(df["mean_mean_dB"])
     df["mean_distance_z"] = zscore(df["mean_distance"])
-    df["mean_child_norm_z"] = zscore(df["mean_child_norm"])
 
     formula1_terms = [t for t in comparison_cfg["formula1_terms"] if t != "hearing_age_z"]
     formula2_terms = [t for t in comparison_cfg["formula2_terms"] if t != "hearing_age_z"]
@@ -487,7 +437,6 @@ def _fit_models_hearing_age_and_extract_stats(
     out = {
         "Intercept": r2.params.get("Intercept", np.nan),
         "beta_mean_distance_z": r2.params.get("mean_distance_z", np.nan),
-        "beta_mean_child_norm_z": r2.params.get("mean_child_norm_z", np.nan),
         "beta_hearing_age_z": np.nan,
         "beta_mean_mean_f0_z": r2.params.get("mean_mean_f0_z", np.nan),
         "beta_mean_vocalization_length_z": r2.params.get("mean_vocalization_length_z", np.nan),
@@ -502,7 +451,6 @@ def _fit_models_hearing_age_and_extract_stats(
         "LR": delta_llf_x2,
         "p_lr": p_lr,
         "p_mean_distance_z": r2.pvalues.get("mean_distance_z", np.nan),
-        "p_mean_child_norm_z": r2.pvalues.get("mean_child_norm_z", np.nan),
         "p_hearing_age_z": np.nan,
         "p_mean_mean_f0_z": r2.pvalues.get("mean_mean_f0_z", np.nan),
         "p_mean_vocalization_length_z": r2.pvalues.get("mean_vocalization_length_z", np.nan),
@@ -512,7 +460,6 @@ def _fit_models_hearing_age_and_extract_stats(
         "pct_var_explained_mean_vocalization_length_z": var_explained.get("mean_vocalization_length_z", np.nan),
         "pct_var_explained_mean_mean_dB_z": var_explained.get("mean_mean_dB_z", np.nan),
         "pct_var_explained_mean_distance_z": var_explained.get("mean_distance_z", np.nan),
-        "pct_var_explained_mean_child_norm_z": var_explained.get("mean_child_norm_z", np.nan),
     }
     return out
 
@@ -554,7 +501,6 @@ def _fit_models_and_extract_stats(
     df["mean_mean_dB_z"] = zscore(df["mean_mean_dB"])
     df["mean_distance_z"] = zscore(df["mean_distance"])
 
-    df["mean_child_norm_z"] = zscore(df["mean_child_norm"])
     comparison_cfg = MODEL_COMPARISONS.get(comparison, MODEL_COMPARISONS["distance"])
     formula1_terms = comparison_cfg["formula1_terms"]
     formula2_terms = comparison_cfg["formula2_terms"]
@@ -585,7 +531,6 @@ def _fit_models_and_extract_stats(
     out = {
         "Intercept": r2.params.get("Intercept", np.nan),
         "beta_mean_distance_z": r2.params.get("mean_distance_z", np.nan),
-        "beta_mean_child_norm_z": r2.params.get("mean_child_norm_z", np.nan),
         "beta_hearing_age_z": r2.params.get("hearing_age_z", np.nan),
         "beta_mean_mean_f0_z": r2.params.get("mean_mean_f0_z", np.nan),
         "beta_mean_vocalization_length_z": r2.params.get("mean_vocalization_length_z", np.nan),
@@ -601,7 +546,6 @@ def _fit_models_and_extract_stats(
         "p_lr": p_lr,
     }
     out["p_mean_distance_z"] = r2.pvalues.get("mean_distance_z", np.nan)
-    out["p_mean_child_norm_z"] = r2.pvalues.get("mean_child_norm_z", np.nan)
     out["p_hearing_age_z"] = r2.pvalues.get("hearing_age_z", np.nan)
     out["p_mean_mean_f0_z"] = r2.pvalues.get("mean_mean_f0_z", np.nan)
     out["p_mean_vocalization_length_z"] = r2.pvalues.get("mean_vocalization_length_z", np.nan)
@@ -614,7 +558,6 @@ def _fit_models_and_extract_stats(
     out["pct_var_explained_mean_vocalization_length_z"] = var_explained.get("mean_vocalization_length_z", np.nan)
     out["pct_var_explained_mean_mean_dB_z"] = var_explained.get("mean_mean_dB_z", np.nan)
     out["pct_var_explained_mean_distance_z"] = var_explained.get("mean_distance_z", np.nan)
-    out["pct_var_explained_mean_child_norm_z"] = var_explained.get("mean_child_norm_z", np.nan)
     return out
 
 
@@ -646,7 +589,6 @@ def _run_bootstrap_experiment(
     stat_keys = [
         "Intercept",
         "beta_mean_distance_z",
-        "beta_mean_child_norm_z",
         "beta_hearing_age_z",
         "beta_mean_mean_f0_z",
         "beta_mean_vocalization_length_z",
@@ -661,7 +603,6 @@ def _run_bootstrap_experiment(
         "LR",
         "p_lr",
         "p_mean_distance_z",
-        "p_mean_child_norm_z",
         "p_hearing_age_z",
         "p_mean_mean_f0_z",
         "p_mean_vocalization_length_z",
@@ -671,7 +612,6 @@ def _run_bootstrap_experiment(
         "pct_var_explained_mean_vocalization_length_z",
         "pct_var_explained_mean_mean_dB_z",
         "pct_var_explained_mean_distance_z",
-        "pct_var_explained_mean_child_norm_z",
     ]
     collected = {key: [] for key in stat_keys}
     # Average distance (and speech covariates) per (child_id, timepoint) per bootstrap
@@ -699,7 +639,6 @@ def _run_bootstrap_experiment(
                     "mean_vocalization_length",
                     "mean_mean_dB",
                     "mean_distance",
-                    "mean_child_norm",
                 ]
             )
         else:
@@ -720,7 +659,6 @@ def _run_bootstrap_experiment(
                     "mean_vocalization_length",
                     "mean_mean_dB",
                     "mean_distance",
-                    "mean_child_norm",
                 ]
             )
 
@@ -764,7 +702,6 @@ def _run_bootstrap_experiment(
     pct_nonsig = {}
     pct_nonsig["LR_test"] = 100 * np.mean(np.array(collected["p_lr"]) > sig_cutoff)
     pct_nonsig["mean_distance_z"] = 100 * np.mean(np.array(collected["p_mean_distance_z"]) > sig_cutoff)
-    pct_nonsig["mean_child_norm_z"] = 100 * np.mean(np.array(collected["p_mean_child_norm_z"]) > sig_cutoff)
     pct_nonsig["mean_mean_f0_z"] = 100 * np.mean(np.array(collected["p_mean_mean_f0_z"]) > sig_cutoff)
     pct_nonsig["hearing_age_z"] = 100 * np.mean(np.array(collected["p_hearing_age_z"]) > sig_cutoff)
 
@@ -787,8 +724,6 @@ def _run_bootstrap_experiment(
     # Mean distance per (child_id, timepoint) across bootstrap iterations for metric_model_fits plots.
     if collected_avg_distance_per_timepoint:
         predictor_col = "mean_distance"
-        if MODEL_COMPARISONS[comparison]["added_predictor"] == "mean_child_norm_z":
-            predictor_col = "mean_child_norm"
         pred_per_tp = pd.concat(collected_avg_distance_per_timepoint, ignore_index=True)
         pred_per_tp = pred_per_tp.groupby(["child_id", "timepoint"], as_index=False)[predictor_col].mean()
         pred_per_tp = pred_per_tp.rename(columns={predictor_col: "predictor_value"})
