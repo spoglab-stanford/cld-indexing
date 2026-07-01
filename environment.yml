@@ -1,0 +1,26 @@
+name: cld
+channels:
+  - conda-forge
+channel_priority: strict
+dependencies:
+  - python=3.12
+  - pytorch-gpu=2.10.0
+  - torchvision
+  - torchaudio
+  - numpy
+  - scipy
+  - pandas
+  - matplotlib
+  - statsmodels
+  - scikit-learn
+  - librosa=0.10.2
+  - lxml
+  - pandas
+  - pydub
+  - pip
+  - pip:
+      - transformers==5.0.0
+      - huggingface_hub==1.3.5
+      - umap-learn==0.5.11
+      - openpyxl==3.1.5
+      - plotly==6.5.2
