@@ -44,9 +44,10 @@ CXN_DIR = DEFAULT_EMBEDDINGS_F0_ROOT / f"embeddings_f0_CXN{DEFAULT_CXN_SUFFIX}"
 MAN_DIR = DEFAULT_EMBEDDINGS_F0_ROOT / f"embeddings_f0_MAN{DEFAULT_MAN_SUFFIX}"
 # Metadata: single table with all CLD + hearing_age; timepoint = TP.
 PROCESSED_METADATA_PATH = DATA_DIR / "metadata" / "metadata.csv"
-# CLD test scores (hearing_age and chronological_age are predictors only, never DVs).
+# CLD test scores. hearing_age is also bootstrapped as an outcome (paper Table 2, first column);
+# chronological_age is a predictor only.
 CLD_SCORE_OPTIONS = ("mcdi_raw_wp", "evt_standard", "ppvt_standard", "gfta_standard")
-CLD_OPTIONS = CLD_SCORE_OPTIONS
+CLD_OPTIONS = (*CLD_SCORE_OPTIONS, "hearing_age")
 # Base output directory for dist_CI results (under data/created/)
 DIST_CI_BASE = CREATED_DIR / "dist_CI"
 PLOT_OUT_DIR = None  # set in main() to DIST_CI_BASE / f"seed{seed}_{metric}"
@@ -545,6 +546,70 @@ def _fit_models_and_extract_stats(
     return out
 
 
+def _fit_models_hearing_age_and_extract_stats(
+    df: pd.DataFrame,
+) -> dict | None:
+    """
+    Fit mixed effects (z-scored DV) for hearing age: speech covariates vs + mean_distance_z.
+    Returns the same stat dict shape as _fit_models_and_extract_stats; hearing_age_z predictor
+    stats are NaN because hearing age is the outcome here.
+    """
+    df = df.copy()
+    df["hearing_age_z"] = zscore(df["hearing_age"])
+    df["mean_mean_f0_z"] = zscore(df["mean_mean_f0"])
+    df["mean_vocalization_length_z"] = zscore(df["mean_vocalization_length"])
+    df["mean_distance_z"] = zscore(df["mean_distance"])
+
+    terms1, terms2 = _formula_terms()
+    formula1_terms = [t for t in terms1 if t != "hearing_age_z"]
+    formula2_terms = [t for t in terms2 if t != "hearing_age_z"]
+    formula1 = "hearing_age_z ~ " + " + ".join(formula1_terms)
+    formula2 = "hearing_age_z ~ " + " + ".join(formula2_terms)
+    try:
+        m1 = smf.mixedlm(formula1, df, groups=df["child_id"])
+        r1 = m1.fit(reml=False, method="powell")
+        m2 = smf.mixedlm(formula2, df, groups=df["child_id"])
+        r2 = m2.fit(reml=False, method="powell")
+    except Exception:
+        return None
+
+    delta_llf_x2 = 2 * (r2.llf - r1.llf)
+    df2 = getattr(r2, "df_modelwc", getattr(r2, "df_model", None))
+    df1 = getattr(r1, "df_modelwc", getattr(r1, "df_model", None))
+    df_diff = (df2 - df1) if (df2 is not None and df1 is not None) else 1
+    p_lr = chi2.sf(delta_llf_x2, df_diff)
+
+    var_explained = _pct_variance_explained(
+        df, "hearing_age_z", formula2_terms, r2, use_mixed=True
+    )
+    return {
+        "Intercept": r2.params.get("Intercept", np.nan),
+        "beta_mean_distance_z": r2.params.get("mean_distance_z", np.nan),
+        "beta_hearing_age_z": np.nan,
+        "beta_mean_mean_f0_z": r2.params.get("mean_mean_f0_z", np.nan),
+        "beta_mean_vocalization_length_z": r2.params.get("mean_vocalization_length_z", np.nan),
+        "delta_aic": r2.aic - r1.aic,
+        "delta_bic": r2.bic - r1.bic,
+        "AIC_model1": r1.aic,
+        "AIC_model2": r2.aic,
+        "BIC_model1": r1.bic,
+        "BIC_model2": r2.bic,
+        "delta_llf_x2": delta_llf_x2,
+        "LR": delta_llf_x2,
+        "p_lr": p_lr,
+        "p_mean_distance_z": r2.pvalues.get("mean_distance_z", np.nan),
+        "p_hearing_age_z": np.nan,
+        "p_mean_mean_f0_z": r2.pvalues.get("mean_mean_f0_z", np.nan),
+        "p_mean_vocalization_length_z": r2.pvalues.get("mean_vocalization_length_z", np.nan),
+        "pct_var_explained_hearing_age_z": np.nan,
+        "pct_var_explained_mean_mean_f0_z": var_explained.get("mean_mean_f0_z", np.nan),
+        "pct_var_explained_mean_vocalization_length_z": var_explained.get(
+            "mean_vocalization_length_z", np.nan
+        ),
+        "pct_var_explained_mean_distance_z": var_explained.get("mean_distance_z", np.nan),
+    }
+
+
 def _run_bootstrap_experiment(
     df_clips: pd.DataFrame,
     df_dv: pd.DataFrame,
@@ -569,7 +634,9 @@ def _run_bootstrap_experiment(
     contam_pct = getattr(args, "contam_pct", 0.0) or 0.0
     rng = np.random.default_rng(args.bootstrap_seed)
 
-    compare_hearing_vs_chrono = contam_pct == 0.0
+    is_hearing_age = cld == "hearing_age"
+    # The hearing-vs-chronological-age comparison applies to the CLD score outcomes only.
+    compare_hearing_vs_chrono = contam_pct == 0.0 and not is_hearing_age
     stat_keys = _base_stat_keys()
     if compare_hearing_vs_chrono:
         stat_keys = stat_keys + _age_comparison_stat_keys()
@@ -590,28 +657,35 @@ def _run_bootstrap_experiment(
 
         required_cols = ["mean_mean_f0", "mean_distance", "mean_vocalization_length"]
 
-        df = df_dv.merge(
-            df_age,
-            left_on=["child_id", "timepoint"],
-            right_on=["child_id", "timepoint"],
-            how="inner",
-            suffixes=("_dv", ""),
-        )
-        df = df.drop(columns=["child_id_dv"], errors="ignore")
-        df = df.merge(df_chn, on=["child_id", "timepoint"], how="inner")
-        age_subset = (
-            ["hearing_age", "chronological_age"]
-            if compare_hearing_vs_chrono
-            else ["hearing_age"]
-        )
-        df = df.dropna(subset=[dv_name, *age_subset, *required_cols])
+        if is_hearing_age:
+            df = df_chn.merge(df_age, on=["child_id", "timepoint"], how="inner")
+            df = df.dropna(subset=["hearing_age", *required_cols])
+        else:
+            df = df_dv.merge(
+                df_age,
+                left_on=["child_id", "timepoint"],
+                right_on=["child_id", "timepoint"],
+                how="inner",
+                suffixes=("_dv", ""),
+            )
+            df = df.drop(columns=["child_id_dv"], errors="ignore")
+            df = df.merge(df_chn, on=["child_id", "timepoint"], how="inner")
+            age_subset = (
+                ["hearing_age", "chronological_age"]
+                if compare_hearing_vs_chrono
+                else ["hearing_age"]
+            )
+            df = df.dropna(subset=[dv_name, *age_subset, *required_cols])
 
         if len(df) < 4:
             continue
 
-        stats_dict = _fit_models_and_extract_stats(
-            df, cld, dv_name, compare_hearing_vs_chrono=compare_hearing_vs_chrono
-        )
+        if is_hearing_age:
+            stats_dict = _fit_models_hearing_age_and_extract_stats(df)
+        else:
+            stats_dict = _fit_models_and_extract_stats(
+                df, cld, dv_name, compare_hearing_vs_chrono=compare_hearing_vs_chrono
+            )
         if stats_dict is None:
             continue
         for key in stat_keys:
@@ -732,8 +806,8 @@ def main():
         choices=[*CLD_OPTIONS, "cld", "all", "None"],
         default="all",
         help=(
-            "Dependent variable: MB-CDI/PPVT/EVT/GFTA score, 'cld' for all four CLD scores, "
-            "or 'all'/'None' for every CLD outcome."
+            "Dependent variable: MB-CDI/PPVT/EVT/GFTA score, hearing_age, 'cld' for the four "
+            "CLD scores, or 'all'/'None' for the four CLD scores plus hearing_age."
         ),
     )
     parser.add_argument(
@@ -872,7 +946,11 @@ def main():
     for cld in cld_list:
         args.cld = cld
         dv_name = cld
-        df_dv = meta[["child_id", "timepoint", dv_name]].dropna(subset=[dv_name])
+        df_dv = (
+            df_age
+            if cld == "hearing_age"
+            else meta[["child_id", "timepoint", dv_name]].dropna(subset=[dv_name])
+        )
         _run_bootstrap_experiment(
             df_clips,
             df_dv,

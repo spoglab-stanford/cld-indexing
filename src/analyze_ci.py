@@ -31,10 +31,11 @@ CREATED_DIR = DATA_DIR / "created"
 DIST_CI = CREATED_DIR / "dist_CI"
 PROCESSED_METADATA_PATH = DATA_DIR / "metadata" / "metadata.csv"
 
-# Keep consistent with generate_ci.py (CLD_OPTIONS). Ages are predictors only, never outcomes.
+# Keep consistent with generate_ci.py (CLD_OPTIONS), which also bootstraps hearing_age as an outcome.
 CLD_OUTCOMES = ("mcdi_raw_wp", "ppvt_standard", "evt_standard", "gfta_standard")
-OUTCOMES = CLD_OUTCOMES
+OUTCOMES = ("hearing_age", *CLD_OUTCOMES)
 OUTCOME_DISPLAY = {
+    "hearing_age": "Hearing Age (z)",
     "mcdi_raw_wp": "MB-CDI (z)",
     "ppvt_standard": "PPVT-4 (z)",
     "evt_standard": "EVT-2 (z)",
@@ -44,8 +45,8 @@ OUTCOME_COL_ORDER = OUTCOMES
 
 
 def outcomes_for_analysis(ages_only: bool) -> tuple[str, ...]:
-    """Outcomes to aggregate (always CLD scores; ages_only skips contam_summary plots only)."""
-    return CLD_OUTCOMES
+    """Outcomes to aggregate: CLD scores only for the ages-only run, otherwise hearing age too."""
+    return CLD_OUTCOMES if ages_only else OUTCOMES
 
 # Stats/plots for the distance predictor (single nested-model comparison in generate_ci.py).
 SWEEP_PREDICTOR = {
@@ -451,6 +452,7 @@ def _write_agg_for_folder(folder: Path, out: pd.DataFrame) -> None:
     )
     ci_pivot.columns = [f"CI_{c}" for c in ci_pivot.columns]
     outcomes_excel_order = (
+        "hearing_age",
         "mcdi_raw_wp",
         "evt_standard",
         "gfta_standard",
@@ -724,8 +726,13 @@ def plot_metric_model_fits(
         assert df_dist is not None and not df_dist.empty
 
         # Merge with metadata for outcome value and hearing_age (for within-child line ordering)
-        df_meta = meta[["child_id", "timepoint", outcome, "hearing_age"]].dropna(subset=[outcome])
-        df_meta = df_meta.rename(columns={outcome: "y_raw"})
+        if outcome == "hearing_age":
+            df_meta = meta[["child_id", "timepoint", "hearing_age"]].dropna(subset=["hearing_age"])
+            df_meta = df_meta.rename(columns={"hearing_age": "y_raw"})
+            df_meta["hearing_age"] = df_meta["y_raw"]
+        else:
+            df_meta = meta[["child_id", "timepoint", outcome, "hearing_age"]].dropna(subset=[outcome])
+            df_meta = df_meta.rename(columns={outcome: "y_raw"})
         df = df_dist.merge(df_meta, on=["child_id", "timepoint"], how="inner")
         if df.empty:
             ax.set_title(f"{y_label} (no data)")
@@ -779,7 +786,7 @@ def plot_metric_model_fits(
                 linewidths=0.3,
             )
 
-        connect = outcome == "mcdi_raw_wp"
+        connect = outcome in ("hearing_age", "mcdi_raw_wp")
         if connect:
             for cid in df["child_id"].unique():
                 sub = df[df["child_id"] == cid].sort_values("hearing_age")
@@ -798,7 +805,11 @@ def plot_metric_model_fits(
             fontsize=22,
             fontweight="bold",
         )
-        ax.set_ylabel(f"{y_label} (z)", fontsize=22, fontweight="bold")
+        ax.set_ylabel(
+            y_label if outcome == "hearing_age" else f"{y_label} (z)",
+            fontsize=22,
+            fontweight="bold",
+        )
         ax.tick_params(axis="both", labelsize=18)
         for label in ax.get_xticklabels() + ax.get_yticklabels():
             label.set_fontweight("bold")
