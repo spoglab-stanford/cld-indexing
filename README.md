@@ -99,4 +99,6 @@ For the purposes of privacy and HIPAA compliance, we cannot share any of our dat
 
 **Note on the caregiver centroid.** The published centroid was computed from a subset of caregivers. The code now uses all recordings; results are essentially unchanged (distances correlate at r = 0.9996).
 
+**Note on the contamination pools.** The clips used for contamination are taken from the first one or two children in each speaker category, not sampled across all children.
+
 **Note on the paper text.** The EVT-2 distance coefficient in Section 3.2 should read β = −0.19, as in Table 2.
