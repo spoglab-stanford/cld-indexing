@@ -278,9 +278,10 @@ def load_fan_centroid_and_pool_from_900(
     contamination_pool_cap: int = CONTAMINATION_POOL_CAP,
 ) -> tuple[np.ndarray, pd.DataFrame]:
     """
-    Load FAN centroid from first FAN_CENTROID_PER_TIMEPOINT rows per timepoint in FAN_900.
+    Load FAN centroid from FAN_CENTROID_PER_TIMEPOINT rows per timepoint in FAN_900,
+    sampled at random across all recordings (fixed seed).
     Return (centroid, fan_contamination_pool_df) where fan_contamination_pool_df has columns
-    speech features, distance (distance to centroid). Remaining FAN rows (after first
+    speech features, distance (distance to centroid). Remaining FAN rows (after the
     200 per timepoint) form the FAN contamination pool.
     """
     samples_path = fan_900_dir / "samples.csv"
@@ -293,8 +294,13 @@ def load_fan_centroid_and_pool_from_900(
     if df.empty:
         raise ValueError(f"No valid FAN_900 rows with required speech features in {fan_900_dir}")
 
-    # First N per timepoint for centroid
-    centroid_rows = df.groupby("timepoint", sort=False).head(fan_centroid_per_timepoint)
+    # N rows per timepoint for the centroid, sampled across all recordings
+    # (samples.csv is sorted by child, so taking the first N would draw from few children)
+    centroid_rows = (
+        df.sample(frac=1, random_state=42)
+        .groupby("timepoint", sort=False)
+        .head(fan_centroid_per_timepoint)
+    )
     centroid_idx = centroid_rows["embedding_row_idx"].values.astype(int)
 
     embeddings = np.load(embeddings_path, allow_pickle=False)
@@ -822,7 +828,7 @@ def main():
 
     print(
         "Loading FAN centroid "
-        f"(FAN_900: first {fan_centroid_per_timepoint} per timepoint)..."
+        f"(FAN_900: {fan_centroid_per_timepoint} per timepoint, sampled across recordings)..."
     )
     fan_centroid, fan_pool = load_fan_centroid_and_pool_from_900(
         FAN_DIR,
@@ -831,7 +837,7 @@ def main():
     )
     print(
         f"  FAN centroid shape: {fan_centroid.shape} "
-        f"(from first {fan_centroid_per_timepoint} per timepoint in {FAN_DIR.name})"
+        f"({fan_centroid_per_timepoint} per timepoint, sampled across recordings, in {FAN_DIR.name})"
     )
 
     contam_pools = None
