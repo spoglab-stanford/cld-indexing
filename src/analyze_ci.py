@@ -805,11 +805,7 @@ def plot_metric_model_fits(
             fontsize=22,
             fontweight="bold",
         )
-        ax.set_ylabel(
-            y_label if outcome == "hearing_age" else f"{y_label} (z)",
-            fontsize=22,
-            fontweight="bold",
-        )
+        ax.set_ylabel(y_label, fontsize=22, fontweight="bold")
         ax.tick_params(axis="both", labelsize=18)
         for label in ax.get_xticklabels() + ax.get_yticklabels():
             label.set_fontweight("bold")
