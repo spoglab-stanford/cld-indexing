@@ -826,11 +826,6 @@ def plot_metric_model_fits(
     out_path = out_path or (contam_dir / "metric_model_fits.png")
     if any_panel:
         fig.savefig(out_path, dpi=150)
-        # Remove dist_per_tp CSVs used only to build this plot (do not persist them).
-        for outcome in outcomes:
-            p = contam_dir / f"{outcome}_{metric}_predictor_per_tp.csv"
-            if p.is_file():
-                p.unlink()
     plt.close(fig)
     return out_path
 
