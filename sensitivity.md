@@ -16,7 +16,7 @@ The coefficient for hearing age remains consistently positive and increases with
 
 #### Beta (mean F0) vs contamination
 ![Beta (mean F0) vs contamination](data/example_plots/beta_mean_mean_f0_z.png)
-The contribution of mean F0 is small for hearing age, MB-CDI, and GFTA-2, with confidence intervals that include or approach zero throughout. For PPVT-4 and EVT-2 the F0 coefficient is comparable to or larger than the distance coefficient and remains negative until roughly 50% contamination. 
+The contribution of mean F0 is small for hearing age, MB-CDI, and GFTA-2, with confidence intervals that include or approach zero throughout. For PPVT-4 and EVT-2 the F0 coefficient is comparable to or larger than the distance coefficient, and its interval excludes zero until roughly 50% contamination. 
 
 #### Model comparison (ΔAIC) vs contamination
 ![Model comparison (Delta AIC) vs contamination](data/example_plots/delta_aic.png)
