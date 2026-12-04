@@ -88,7 +88,7 @@ Note that in the paper, we refer to the key child as CHD, and the female adult c
 
 ### Paper version of the analysis code
 
-`src/paper_version/` contains `generate_ci.py` and `analyze_ci.py` exactly as run for the paper's Table 2 and Figures 2–5, including the hearing-age outcome model; `scripts/ci_paper.sh` is the corresponding run configuration, with paths adapted to this layout; it writes to `data/created/dist_CI_paper`. The versions at the top level of `src/` are a later revision and include the chronological-age comparison (paper Table 3 and Appendix A, run via `scripts/ci.sh`). Because Tables 2 and 3 come from separate runs, the hearing-age variance explained differs slightly between them. `sensitivity.md` documents the contamination sensitivity analysis.
+`src/paper_version/` contains `generate_ci.py` and `analyze_ci.py` exactly as run for the paper's Table 2 and Figures 2–5, including the hearing-age outcome model; `scripts/ci_paper.sh` is the corresponding run configuration, with paths adapted to this layout; it writes to `data/created/dist_CI_paper`. The versions at the top level of `src/` are a later revision; they run the same outcome models, including hearing age, and add the chronological-age comparison (paper Table 3 and Appendix A, run via `scripts/ci.sh`). Because Tables 2 and 3 come from separate runs, the hearing-age variance explained differs slightly between them. `sensitivity.md` documents the contamination sensitivity analysis.
 
 ### Prerequisites and data
 
